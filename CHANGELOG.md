@@ -2,7 +2,7 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
-## 1.0.0 – noch nicht veröffentlicht
+## 1.0.0 – 27.12.2026
 
 Erste Version.
 
