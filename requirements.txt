@@ -1,0 +1,15 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+factur-x==7.10
+fonttools==4.69.1
+fpdf2==2.9.0
+idna==3.22
+iso4217==1.16.20260101
+lxml==6.2.1
+pillow==13.0.0
+pypdf==7.4.2
+pypdfium2==5.16.0
+python-stdnum==2.2
+requests==2.34.2
+saxonche==13.1.1
+urllib3==2.8.1

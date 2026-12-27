@@ -1,0 +1,8 @@
+E-Rechnung
+Copyright 2026 e45-cmd
+
+Lizenziert unter der Apache License 2.0 (siehe LICENSE).
+regeln/XRechnung-CII.xsl stammt von KoSIT (Apache-2.0, siehe regeln/LICENSE-KoSIT.txt).
+regeln/XRechnung-UBL.xsl stammt ebenfalls von KoSIT (Apache-2.0).
+regeln/EN16931-UBL.xsl stammt von CEN/TC 434 (https://github.com/ConnectingEurope/eInvoicing-EN16931),
+unverändert, EUPL-1.2 (siehe lizenzen/EUPL-1.2.txt).

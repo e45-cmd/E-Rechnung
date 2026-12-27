@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+daten/
+dist/
+build/
+*.db

@@ -1,0 +1,738 @@
+"""Datenhaltung, Eingabeprüfung und Berechnung."""
+import json
+import os
+import re
+import shutil
+import sqlite3
+import sys
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
+
+BASIS = Path(__file__).resolve().parent
+
+
+def datenordner():
+    """Als .exe: Ordner „daten“ neben der Datei (falls vorhanden), sonst %APPDATA%."""
+    if not getattr(sys, "frozen", False):
+        return BASIS / "daten"
+    daneben = Path(sys.executable).parent / "daten"
+    if daneben.is_dir():
+        return daneben
+    appdata = Path(os.environ["APPDATA"])
+    alt, neu = appdata / "Rechnungsprogramm", appdata / "E-Rechnung"
+    if "--selbsttest" in sys.argv:  # der Selbsttest verschiebt nie echte Daten
+        return neu
+    return uebernehmen(alt, neu)
+
+
+def uebernehmen(alt, neu):
+    """Benennt den Datenordner aus der Zeit vor der Umbenennung um. Geht das nicht sicher,
+    wird er unter dem alten Namen weiterverwendet; eine leere Datenbank entsteht so nie."""
+    if neu.exists() or not alt.is_dir():
+        return neu
+    try:
+        einstellungen = alt / "einstellungen.json"
+        # Selbst gewählte Orte innerhalb des alten Ordners würden sonst ins Leere zeigen
+        if einstellungen.is_file() and any(
+                Path(wert).is_relative_to(alt)
+                for wert in json.loads(einstellungen.read_text("utf-8")).values()):
+            return alt
+        alt.rename(neu)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return alt
+    return neu
+
+
+DATEN = datenordner()
+# Liegt immer im Standardordner und merkt sich abweichende Speicherorte.
+EINSTELLUNGEN = DATEN / "einstellungen.json"
+
+VORLAGE_STANDARD = {
+    "name": "Standard", "standard": False, "schrift": "Arial", "schriftgroesse": "10",
+    "farbe": "#1F4E79", "rand": "20", "logo": "", "logo_name": "", "logo_position": "links",
+    "logo_breite": "45", "kopf_adresse": True, "kopf_ausrichtung": "rechts",
+    "absenderzeile": True, "angaben_position": "rechts", "tabellenstil": "linien",
+    "spalte_pos": True, "titel": "Rechnung", "einleitung": "", "schlusstext": "",
+    "fusszeile": ["", "", ""], "fusslinie": True, "eigene_firma": False, "firma": {},
+    "stil": "modern", "unterzeile": "", "leistungen": "",  # die letzten beiden: nur „klassisch“
+    "bausteine": [],  # leer: automatische Anordnung; sonst Lage je Baustein in Millimetern
+}
+# „positionen“ markiert, ab welcher Höhe Einleitung, Positionen und Summen fließen;
+# alle anderen Bausteine liegen darüber.
+BAUSTEIN_NAMEN = {"logo": "Logo", "kopf": "Firmenname und Anschrift", "absender": "Absenderzeile",
+                  "anschrift": "Kundenanschrift", "angaben": "Rechnungsangaben",
+                  "titel": "Überschrift und Betreff", "text": "Textfeld",
+                  "leistungen": "Leistungsangebot", "kontakt": "Telefon und E-Mail",
+                  "positionen": "Beginn der Positionen"}
+# Ohne diese Bausteine fehlten der Rechnung Pflichtangaben
+BAUSTEINE_PFLICHT = ("kopf", "anschrift", "angaben", "titel", "positionen")
+# Briefstil: Firma rechts oben, fette Anschrift, Betreff, Text und schlichte Summenspalte
+VORLAGE_KLASSISCH = {
+    **VORLAGE_STANDARD, "name": "Klassisch", "stil": "klassisch", "schriftgroesse": "11",
+    "farbe": "#000000", "logo_position": "rechts", "logo_breite": "40", "fusslinie": False,
+    "einleitung": "Sehr geehrte Damen und Herren,",
+}
+
+EINHEITEN = {"Stück": "C62", "Stunde": "HUR", "Tag": "DAY", "Monat": "MON",
+             "Pauschal": "LS", "km": "KMT", "kg": "KGM", "m": "MTR", "m²": "MTK"}
+SAETZE = ["19", "7", "0"]  # 0 % steht für Reverse Charge (EU)
+RC_HINWEIS = "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)"
+ZAHLUNGSZIELE = (7, 14, 30)  # Tage ab Rechnungsdatum
+ANGEBOT_GUELTIG = 30  # Tage
+LAENDER = {
+    "DE": "Deutschland", "AT": "Österreich", "BE": "Belgien", "BG": "Bulgarien", "CY": "Zypern",
+    "CZ": "Tschechien", "DK": "Dänemark", "EE": "Estland", "ES": "Spanien", "FI": "Finnland",
+    "FR": "Frankreich", "GR": "Griechenland", "HR": "Kroatien", "HU": "Ungarn", "IE": "Irland",
+    "IT": "Italien", "LT": "Litauen", "LU": "Luxemburg", "LV": "Lettland", "MT": "Malta",
+    "NL": "Niederlande", "PL": "Polen", "PT": "Portugal", "RO": "Rumänien", "SE": "Schweden",
+    "SI": "Slowenien", "SK": "Slowakei",
+}
+NUMMERNFORMAT = "RE-{JJJJ}-{NNNN}"
+KU_HINWEIS = "Steuerbefreiung nach § 19 UStG (Kleinunternehmer)"
+
+TELEFON_FELDER = [("telefon", "Telefon Festnetz"), ("mobil", "Telefon Mobil"), ("fax", "Fax")]
+# „*“ heißt: ohne dieses Feld kann nicht gespeichert werden
+FIRMA_FELDER = [
+    ("name", "Firmenname *"), ("strasse", "Straße und Nr."), ("plz", "PLZ"),
+    ("ort", "Ort"), ("ustid", "USt-IdNr. (DE…)"), ("steuernr", "Steuernummer"),
+    ("kontakt", "Ansprechperson"), *TELEFON_FELDER, ("email", "E-Mail"),
+    ("iban", "IBAN"), ("bic", "BIC"), ("kontoinhaber", "Kontoinhaber"),
+]
+# Erst zum Festschreiben einer Rechnung nötig (zusätzlich eine Telefon- und Steuernummer)
+FIRMA_FUER_RECHNUNG = ("name", "strasse", "plz", "ort", "kontakt", "email", "iban")
+KUNDE_FELDER = [
+    ("name", "Name *"), ("strasse", "Straße und Nr. *"), ("plz", "PLZ *"),
+    ("ort", "Ort *"), ("email", "Rechnungs-E-Mail *"), *TELEFON_FELDER, ("ustid", "USt-IdNr."),
+    ("referenz", "Kundennummer / Käuferreferenz"),
+]
+
+
+# Frei erfunden; .example-Adressen sind für Beispiele reserviert und nicht zustellbar.
+BEISPIEL_KUNDEN = [
+    {"name": "Beispielbau GmbH", "strasse": "Musterstraße 12", "plz": "12345", "ort": "Musterstadt",
+     "email": "rechnung@beispielbau.example", "ustid": "DE123456789", "referenz": "K-1001"},
+    {"name": "Muster & Partner Steuerberatung PartG", "strasse": "Beispielallee 4", "plz": "54321",
+     "ort": "Beispielhausen", "email": "buchhaltung@muster-partner.example", "ustid": "",
+     "referenz": "K-1002"},
+    {"name": "Testcafé Sonnenschein e. K.", "strasse": "Probeweg 7", "plz": "23456",
+     "ort": "Testdorf", "email": "info@testcafe.example", "ustid": "", "referenz": "K-1003"},
+]
+BEISPIEL_ARTIKEL = [
+    {"nummer": "A-100", "text": "Beratung", "einheit": "Stunde", "preis": "95,00", "satz": "19"},
+    {"nummer": "A-200", "text": "Anfahrt", "einheit": "Pauschal", "preis": "35,00", "satz": "19"},
+    {"nummer": "A-300", "text": "Handbuch (gedruckt)", "einheit": "Stück", "preis": "24,90", "satz": "7"},
+]
+# Erfundenes Logo, damit die Testvorlage zeigt, wo ein Logo sitzt
+BEISPIEL_LOGO = (
+    "iVBORw0KGgoAAAANSUhEUgAAAWgAAAB4CAIAAABQJv+tAAACcUlEQVR42u3c0VHrQAyGUTnDW+gtVBJqoROKowBaCBDWv7TnPN8Z"
+    "mMvos9ZxfFzvtwL4iYv/AkA4AOEAhAMQDkA4AIQDEA5AOADhAIQDQDgA4QCEAxAOQDgAhAMQDkA4gGQv+b/i18fnI//s9f3NnxPW"
+    "ODJfVvxgLEQEhOOvvVAQ2CgcT++FgsDkcCxIhnzAnHAsToZ8QHX/OPbEapz+08HG0XtorR7QYONIu9RbPSA9HJlTqh0QelRpMZyO"
+    "LRC0cXS5pFs9ICUcvaZRO+D8cHScQ+2AmvHt2B0IFtXq5t3FJJhhiAhH99nTDlgdjhlTpx3g1YFAcDgmXagtHbAiHPMmTTvAUQUI"
+    "C8fUi7OlA2wcQEw4Zl+WLR1QHjkvX+oHRxWgXzh22OSdVsDGAQgH0Csc++zwTitg4wCEAxAOYGw4djv2u80BNg6gPHJul6F8b8DG"
+    "AQgHIByAcAAIByAcgHAAwgEIB4BwAM90XO+38qx0eaYYbByAcADCAewdjn2O/W5wgI0DEA6gVzh22OGdU8DGAQgH0DEcszd55xQo"
+    "bzkvbznHpSvkqDL1smzdAPc4gLBwzLs4WzdgxcYxadJUAxxVgOBwzLhQWzdg9cbRfepUA845qvSdPdUA9ziAVuHoeOm2bkAteMt5"
+    "DXqYWjUg5ajSZRpVA4I2jvzVQzIg9+Zo5nyqBqR/qpI2paoB6UeVqGOLZEC/5zjOnVvVgJYbx1mrh2TAhHAsy4dkwLRw/F9B9ALm"
+    "h+NZBdEL2DEcv4iIWIBwAOXjWEA4AOEAEA5AOADhAIQDEA4A4QCEAxAOQDgA4QAQDkA4AOEAhAMQDoCq+gYp56iYVz9XdAAAAABJ"
+    "RU5ErkJggg==")
+
+
+SUCHE_AB = 3  # Zeichen, ab denen ein Auswahlfeld filtert
+KUNDE_SUCHFELDER = ("name", "ort", "referenz")
+ARTIKEL_SUCHFELDER = ("text", "nummer")
+
+
+def suchen(eintraege, text, felder):
+    """Einträge, bei denen jedes eingegebene Wort in einem der Felder vorkommt. Beginnt das
+    erste Feld mit der Eingabe, steht der Eintrag vorn. Kürzere Eingaben filtern nicht."""
+    gesucht = text.strip().casefold()
+    if len(gesucht) < SUCHE_AB:
+        return list(eintraege)
+    treffer = [e for e in eintraege
+               if all(wort in " ".join(e.get(f, "") for f in felder).casefold()
+                      for wort in gesucht.split())]
+    return sorted(treffer, key=lambda e: (not e[felder[0]].casefold().startswith(gesucht),
+                                          e[felder[0]].casefold()))
+
+
+class Fehler(Exception):
+    """Fehler mit einer Meldung für die Oberfläche."""
+
+
+def zahl(text):
+    """Liest deutsche Zahlen: 1.234,50 / 1234,5 / 12.5"""
+    t = str(text).strip().replace(" ", "").replace("€", "")
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3})+", t):
+        t = t.replace(".", "")
+    try:
+        wert = Decimal(t)
+    except InvalidOperation:
+        raise Fehler(f"Keine gültige Zahl: {text!r}")
+    if not wert.is_finite():
+        raise Fehler(f"Keine gültige Zahl: {text!r}")
+    return wert
+
+
+def datum(text):
+    try:
+        return datetime.strptime(str(text).strip(), "%d.%m.%Y").date()
+    except ValueError:
+        raise Fehler(f"Datum bitte als TT.MM.JJJJ angeben: {text!r}")
+
+
+def rund(wert):
+    return wert.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def euro(wert):
+    s = f"{rund(wert):,.2f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+
+
+def berechne(rechnung, kleinunternehmer):
+    """Liefert Positionen mit Netto, Steuergruppen und Summen."""
+    positionen, basis = [], {}
+    for p in rechnung["positionen"]:
+        menge, preis = zahl(p["menge"]), zahl(p["preis"])
+        satz = Decimal(0) if kleinunternehmer else Decimal(p["satz"])
+        netto = rund(menge * preis)
+        positionen.append({**p, "menge_d": menge, "preis_d": preis, "satz_d": satz, "netto": netto})
+        basis[satz] = basis.get(satz, Decimal(0)) + netto
+    gruppen = [{"satz": s, "basis": b, "steuer": rund(b * s / 100)}
+               for s, b in sorted(basis.items(), reverse=True)]
+    netto = sum((g["basis"] for g in gruppen), Decimal(0))
+    steuer = sum((g["steuer"] for g in gruppen), Decimal(0))
+    return {"positionen": positionen, "gruppen": gruppen, "netto": netto,
+            "steuer": steuer, "brutto": netto + steuer}
+
+
+def iban_gueltig(text):
+    """Prüfziffer nach ISO 13616 (Modulo 97)."""
+    t = text.replace(" ", "").upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", t):
+        return False
+    return int("".join(str(int(c, 36)) for c in t[4:] + t[:4])) % 97 == 1
+
+
+def telefon(firma):
+    """Die Nummer für die E-Rechnung: Festnetz, ersatzweise Mobil."""
+    return firma.get("telefon", "").strip() or firma.get("mobil", "").strip()
+
+
+def _reverse_charge_fehlt(firma, kunde):
+    fehlt = []
+    if not firma.get("ustid", "").strip():
+        fehlt.append("Reverse Charge: eigene USt-IdNr.")
+    land = kunde.get("land") or "DE"
+    ustid = kunde.get("ustid", "").replace(" ", "").upper()
+    if land == "DE":
+        fehlt.append("Reverse Charge (0 %): beim Kunden ein anderes EU-Land als Deutschland wählen")
+    elif not ustid.startswith("EL" if land == "GR" else land):
+        fehlt.append(f"Reverse Charge: USt-IdNr. des Kunden passend zum Land ({LAENDER.get(land, land)})")
+    return fehlt
+
+
+def faellig_am(rechnungsdatum, tage):
+    return f"{datum(rechnungsdatum) + timedelta(days=tage):%d.%m.%Y}"
+
+
+def zahlungsziel(rechnungsdatum, faellig):
+    """Das vordefinierte Zahlungsziel, dem die beiden Daten entsprechen, sonst None."""
+    try:
+        tage = (datum(faellig) - datum(rechnungsdatum)).days
+    except Fehler:
+        return None
+    return tage if tage in ZAHLUNGSZIELE else None
+
+
+def einzeilig(text):
+    """Mehrzeilige Beschreibung für Listen und Auswahlfelder."""
+    return " / ".join(z.strip() for z in text.splitlines() if z.strip())
+
+
+def rechnungsstatus(rechnung, bezahlt_am, stornierte, heute=None):
+    """stornierte: Nummern der Rechnungen, zu denen es ein festgeschriebenes Storno gibt."""
+    if not rechnung["nummer"]:
+        return "Entwurf"
+    if rechnung.get("storno_zu"):
+        return "Storno"
+    if rechnung["nummer"] in stornierte:
+        return "storniert"
+    if bezahlt_am:
+        return f"bezahlt am {bezahlt_am}"
+    return "überfällig" if datum(rechnung["faellig"]) < (heute or date.today()) else "offen"
+
+
+def stornierte_nummern(rechnungen):
+    return {r["storno_zu"]["nummer"] for r in rechnungen if r["nummer"] and r.get("storno_zu")}
+
+
+def pruefe(rechnung, firma, kunde):
+    """Verständliche Prüfung vor der XML-Erzeugung."""
+    fehlt = [f"Firma: {t.rstrip(' *')}" for k, t in FIRMA_FELDER
+             if k in FIRMA_FUER_RECHNUNG and not firma.get(k, "").strip()]
+    if not telefon(firma):
+        fehlt.append("Firma: Telefon (Festnetz oder Mobil)")
+    fehlt += [f"Kunde: {t.rstrip(' *')}" for k, t in KUNDE_FELDER
+              if t.endswith("*") and not kunde.get(k, "").strip()]
+    if not firma.get("ustid", "").strip() and not firma.get("steuernr", "").strip():
+        fehlt.append("Firma: USt-IdNr. oder Steuernummer")
+    if firma.get("iban", "").strip() and not iban_gueltig(firma["iban"]):
+        fehlt.append("Firma: IBAN ist ungültig (Prüfziffer stimmt nicht)")
+    if not rechnung["positionen"]:
+        fehlt.append("Mindestens eine Position")
+    for i, p in enumerate(rechnung["positionen"], 1):
+        if not p["text"].strip():
+            fehlt.append(f"Position {i}: Beschreibung")
+        if zahl(p["preis"]) < 0:
+            fehlt.append(f"Position {i}: Preis darf nicht negativ sein (Menge negativ angeben)")
+        for feld in ("menge", "preis"):
+            if -zahl(p[feld]).as_tuple().exponent > 4:
+                fehlt.append(f"Position {i}: {feld} mit höchstens 4 Nachkommastellen")
+    if not rechnung.get("kleinunternehmer") and any(p["satz"] == "0" for p in rechnung["positionen"]):
+        fehlt += _reverse_charge_fehlt(firma, kunde)
+    if fehlt:
+        raise Fehler("Bitte ergänzen oder korrigieren:\n• " + "\n• ".join(fehlt))
+    datum(rechnung["datum"])
+    datum(rechnung["leistungsdatum"])
+    datum(rechnung["faellig"])
+
+
+def einstellungen_lesen(datei=EINSTELLUNGEN):
+    try:
+        return json.loads(Path(datei).read_text("utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise Fehler(f"Die Einstellungen sind nicht lesbar:\n{datei}\n{e}")
+
+
+def orte(datei=EINSTELLUNGEN):
+    """Ordner der Datenbank und des Rechnungsarchivs. Ein selbst gewählter Ort muss
+    erreichbar sein, sonst entstünde unbemerkt eine leere Datenbank (doppelte Nummern)."""
+    e = einstellungen_lesen(datei)
+    ordner = Path(e.get("datenbank") or DATEN)
+    if e.get("datenbank") and not (ordner / "daten.db").is_file():
+        raise Fehler(f"Die Datenbank wurde nicht gefunden:\n{ordner / 'daten.db'}")
+    archiv = Path(e.get("archiv") or ordner / "archiv")
+    if e.get("archiv") and not archiv.is_dir():
+        raise Fehler(f"Der Rechnungsordner wurde nicht gefunden:\n{archiv}")
+    return ordner, archiv
+
+
+def orte_speichern(ordner, archiv, datei=EINSTELLUNGEN):
+    """Merkt nur Abweichungen vom Standard."""
+    ordner, archiv, datei = Path(ordner).resolve(), Path(archiv).resolve(), Path(datei)
+    e = {}
+    if ordner != DATEN.resolve():
+        e["datenbank"] = str(ordner)
+    if archiv != ordner / "archiv":
+        e["archiv"] = str(archiv)
+    datei.parent.mkdir(parents=True, exist_ok=True)
+    datei.write_text(json.dumps(e, indent=2), encoding="utf-8")
+
+
+def _archiv_kopieren(quelle, ziel):
+    """Kopiert fehlende Dateien. Vorhandene, abweichende Dateien brechen alles ab."""
+    if quelle == ziel:
+        return
+    if quelle in ziel.parents or ziel in quelle.parents:
+        raise Fehler("Der neue Rechnungsordner darf nicht im bisherigen liegen (und umgekehrt).")
+    offen = []
+    for datei in (d for d in quelle.rglob("*") if d.is_file()):
+        neu = ziel / datei.relative_to(quelle)
+        if not neu.exists():
+            offen.append((datei, neu))
+        elif neu.read_bytes() != datei.read_bytes():
+            raise Fehler(f"Im Zielordner liegt bereits eine andere Datei:\n{neu}\n"
+                         "Es wurde nichts geändert.")
+    for datei, neu in offen:
+        neu.parent.mkdir(parents=True, exist_ok=True)
+        halb = neu.with_name(neu.name + ".tmp")
+        shutil.copyfile(datei, halb)
+        os.replace(halb, neu)
+        if neu.name != "sha256.txt":
+            neu.chmod(0o444)
+
+
+def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN):
+    """Wechselt die Speicherorte und liefert den neuen Speicher. Liegt am Ziel noch keine
+    Datenbank, werden Datenbank und Rechnungen dorthin kopiert; sonst wird die vorhandene
+    geöffnet. Am alten Ort wird nichts gelöscht."""
+    ordner, archiv = Path(ordner).resolve(), Path(archiv).resolve()
+    gleich = ordner == speicher.ordner.resolve()
+    vorhanden = (ordner / "daten.db").is_file()
+    if gleich or not vorhanden:
+        _archiv_kopieren(speicher.archiv.resolve(), archiv)
+    if not gleich and not vorhanden:
+        ordner.mkdir(parents=True, exist_ok=True)
+        kopie = sqlite3.connect(ordner / "daten.db")
+        try:
+            speicher.db.backup(kopie)
+        finally:
+            kopie.close()
+    neu = Speicher(ordner, archiv)
+    orte_speichern(ordner, archiv, datei)
+    return neu
+
+
+class Speicher:
+    def __init__(self, ordner=None, archiv=None):
+        if ordner is None:
+            ordner, archiv = orte()
+        self.ordner = Path(ordner)
+        self.archiv = Path(archiv or self.ordner / "archiv")
+        self.ordner.mkdir(parents=True, exist_ok=True)
+        self.archiv.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.ordner / "daten.db")
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS firma(id INTEGER PRIMARY KEY, j TEXT);
+            CREATE TABLE IF NOT EXISTS kunden(id INTEGER PRIMARY KEY, j TEXT);
+            CREATE TABLE IF NOT EXISTS rechnungen(
+                id INTEGER PRIMARY KEY, nummer TEXT UNIQUE, j TEXT);
+            CREATE TABLE IF NOT EXISTS vorlagen(id INTEGER PRIMARY KEY, j TEXT);
+            CREATE TABLE IF NOT EXISTS artikel(id INTEGER PRIMARY KEY, j TEXT);
+            CREATE TABLE IF NOT EXISTS einstellungen(name TEXT PRIMARY KEY, j TEXT);
+            CREATE TABLE IF NOT EXISTS zahlungen(rechnung_id INTEGER PRIMARY KEY, datum TEXT);
+            CREATE TABLE IF NOT EXISTS angebote(id INTEGER PRIMARY KEY, nummer TEXT UNIQUE, j TEXT);
+        """)
+
+    def einstellung(self, name, vorgabe=None):
+        r = self.db.execute("SELECT j FROM einstellungen WHERE name=?", (name,)).fetchone()
+        return json.loads(r[0]) if r else vorgabe
+
+    def einstellung_speichern(self, name, wert):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO einstellungen VALUES(?,?)", (name, json.dumps(wert)))
+
+    def firma(self):
+        r = self.db.execute("SELECT j FROM firma WHERE id=1").fetchone()
+        return json.loads(r[0]) if r else {"kleinunternehmer": False}
+
+    def firma_speichern(self, f):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO firma VALUES(1,?)", (json.dumps(f),))
+
+    def vorlagen(self):
+        liste = [{**VORLAGE_STANDARD, **json.loads(j), "id": i}
+                 for i, j in self.db.execute("SELECT id,j FROM vorlagen")]
+        return sorted(liste, key=lambda v: v["name"].lower())
+
+    def vorlage(self, vid=None):
+        """Gewählte Vorlage, sonst die Standardvorlage, sonst die eingebaute."""
+        alle = self.vorlagen()
+        for treffer in ([v for v in alle if v["id"] == vid], [v for v in alle if v["standard"]]):
+            if treffer:
+                return treffer[0]
+        return dict(VORLAGE_STANDARD)
+
+    def vorlage_speichern(self, v):
+        daten = {x: y for x, y in v.items() if x != "id"}
+        with self.db:
+            if daten["standard"]:
+                for andere in self.vorlagen():
+                    if andere["id"] != v.get("id") and andere["standard"]:
+                        andere["standard"] = False
+                        aid = andere.pop("id")
+                        self.db.execute("UPDATE vorlagen SET j=? WHERE id=?", (json.dumps(andere), aid))
+            if v.get("id"):
+                self.db.execute("UPDATE vorlagen SET j=? WHERE id=?", (json.dumps(daten), v["id"]))
+                return v["id"]
+            return self.db.execute("INSERT INTO vorlagen(j) VALUES(?)", (json.dumps(daten),)).lastrowid
+
+    def vorlage_loeschen(self, vid):
+        with self.db:
+            self.db.execute("DELETE FROM vorlagen WHERE id=?", (vid,))
+
+    def absender_und_vorlage(self, rechnung):
+        """Firmendaten und Vorlage, mit denen diese Rechnung ausgestellt wird.
+        Ein Storno übernimmt beides vom Original."""
+        storno = rechnung.get("storno_zu") or {}
+        if storno.get("firma"):
+            return storno["firma"], {**VORLAGE_STANDARD, **(storno.get("vorlage") or {})}
+        v = self.vorlage(rechnung.get("vorlage_id"))
+        return (v["firma"] if v["eigene_firma"] else self.firma()), v
+
+    def artikel(self):
+        liste = [{**json.loads(j), "id": i} for i, j in self.db.execute("SELECT id,j FROM artikel")]
+        return sorted(liste, key=lambda a: a["text"].lower())
+
+    def artikel_speichern(self, a):
+        if not a["text"].strip():
+            raise Fehler("Bitte eine Beschreibung angeben.")
+        preis = zahl(a["preis"])
+        if preis < 0 or -preis.as_tuple().exponent > 4:
+            raise Fehler("Der Preis darf nicht negativ sein und höchstens 4 Nachkommastellen haben.")
+        daten = json.dumps({x: y for x, y in a.items() if x != "id"})
+        with self.db:
+            if a.get("id"):
+                self.db.execute("UPDATE artikel SET j=? WHERE id=?", (daten, a["id"]))
+                return a["id"]
+            return self.db.execute("INSERT INTO artikel(j) VALUES(?)", (daten,)).lastrowid
+
+    def artikel_loeschen(self, aid):
+        with self.db:
+            self.db.execute("DELETE FROM artikel WHERE id=?", (aid,))
+
+    def kunden(self):
+        liste = [{**json.loads(j), "id": i} for i, j in self.db.execute("SELECT id,j FROM kunden")]
+        return sorted(liste, key=lambda k: k["name"].lower())
+
+    def kunde(self, kid):
+        r = self.db.execute("SELECT j FROM kunden WHERE id=?", (kid,)).fetchone()
+        if not r:
+            raise Fehler("Kunde nicht gefunden.")
+        return {**json.loads(r[0]), "id": kid}
+
+    def beispieldaten(self):
+        """Für eine neu angelegte Datenbank: erfundene Kunden, Artikel und Vorlagen."""
+        for k in BEISPIEL_KUNDEN:
+            self.kunde_speichern(dict(k))
+        self.vorlage_speichern({**VORLAGE_STANDARD, "standard": True,
+                                "einleitung": "Sehr geehrte Damen und Herren,",
+                                "schlusstext": "Vielen Dank für Ihren Auftrag."})
+        self.vorlage_speichern(dict(VORLAGE_KLASSISCH))
+        self.vorlage_speichern({**VORLAGE_STANDARD, "name": "Testvorlage", "farbe": "#0b6e4f",
+                                "tabellenstil": "gestreift", "logo": BEISPIEL_LOGO, "logo_name": "beispiel.png",
+                                "einleitung": "Guten Tag,\nfür unsere Leistungen berechnen wir:",
+                                "schlusstext": "Vielen Dank, {kunde}!"})
+        for a in BEISPIEL_ARTIKEL:
+            self.artikel_speichern(dict(a))
+
+    def kunde_loeschen(self, kid):
+        if any(r["kunde_id"] == kid for r in self.rechnungen() + self.angebote()):
+            raise Fehler("Zu diesem Kunden gibt es Rechnungen, Angebote oder Entwürfe. "
+                         "Er kann nicht gelöscht werden.")
+        with self.db:
+            self.db.execute("DELETE FROM kunden WHERE id=?", (kid,))
+
+    def kunde_speichern(self, k):
+        nummer = k.get("referenz", "").strip().casefold()
+        if nummer:
+            for andere in self.kunden():
+                if andere["id"] != k.get("id") and andere.get("referenz", "").strip().casefold() == nummer:
+                    raise Fehler(f"Die Kundennummer {k['referenz'].strip()} ist schon vergeben "
+                                 f"an „{andere['name']}“.")
+        daten = json.dumps({x: y for x, y in k.items() if x != "id"})
+        with self.db:
+            if k.get("id"):
+                self.db.execute("UPDATE kunden SET j=? WHERE id=?", (daten, k["id"]))
+                return k["id"]
+            return self.db.execute("INSERT INTO kunden(j) VALUES(?)", (daten,)).lastrowid
+
+    def rechnungen(self):
+        return [{**json.loads(j), "id": i, "nummer": n} for i, n, j in
+                self.db.execute("SELECT id,nummer,j FROM rechnungen ORDER BY id DESC")]
+
+    def rechnung(self, rid):
+        r = self.db.execute("SELECT nummer,j FROM rechnungen WHERE id=?", (rid,)).fetchone()
+        if not r:
+            raise Fehler("Rechnung nicht gefunden.")
+        return {**json.loads(r[1]), "id": rid, "nummer": r[0]}
+
+    def rechnung_speichern(self, r):
+        """Speichert einen Entwurf. Festgeschriebene Rechnungen sind unveränderlich."""
+        if r.get("id") and self.rechnung(r["id"])["nummer"]:
+            raise Fehler("Festgeschriebene Rechnungen können nicht geändert werden.")
+        daten = json.dumps({x: y for x, y in r.items() if x not in ("id", "nummer")})
+        with self.db:
+            if r.get("id"):
+                self.db.execute("UPDATE rechnungen SET j=? WHERE id=?", (daten, r["id"]))
+                return r["id"]
+            return self.db.execute("INSERT INTO rechnungen(j) VALUES(?)", (daten,)).lastrowid
+
+    def entwurf_loeschen(self, rid):
+        with self.db:
+            self.db.execute("DELETE FROM rechnungen WHERE id=? AND nummer IS NULL", (rid,))
+
+    def zahlungen(self):
+        """{Rechnungs-ID: bezahlt am}. Getrennt gespeichert: Die Rechnung selbst bleibt unverändert."""
+        return dict(self.db.execute("SELECT rechnung_id, datum FROM zahlungen"))
+
+    def zahlung_speichern(self, rid, bezahlt_am):
+        """bezahlt_am leer nimmt die Zahlung zurück."""
+        r = self.rechnung(rid)
+        if not r["nummer"] or r.get("storno_zu") or r["nummer"] in stornierte_nummern(self.rechnungen()):
+            raise Fehler("Nur festgeschriebene, nicht stornierte Rechnungen können bezahlt werden.")
+        with self.db:
+            if bezahlt_am:
+                datum(bezahlt_am)
+                self.db.execute("INSERT OR REPLACE INTO zahlungen VALUES(?,?)", (rid, bezahlt_am))
+            else:
+                self.db.execute("DELETE FROM zahlungen WHERE rechnung_id=?", (rid,))
+
+    def angebote(self):
+        return [{**json.loads(j), "id": i, "nummer": n} for i, n, j in
+                self.db.execute("SELECT id,nummer,j FROM angebote ORDER BY id DESC")]
+
+    def angebot(self, aid):
+        r = self.db.execute("SELECT nummer,j FROM angebote WHERE id=?", (aid,)).fetchone()
+        if not r:
+            raise Fehler("Angebot nicht gefunden.")
+        return {**json.loads(r[1]), "id": aid, "nummer": r[0]}
+
+    def angebot_speichern(self, a):
+        if a.get("id") and self.angebot(a["id"])["nummer"]:
+            raise Fehler("Erstellte Angebote können nicht geändert werden. Bitte duplizieren.")
+        daten = json.dumps({x: y for x, y in a.items() if x not in ("id", "nummer")})
+        with self.db:
+            if a.get("id"):
+                self.db.execute("UPDATE angebote SET j=? WHERE id=?", (daten, a["id"]))
+                return a["id"]
+            return self.db.execute("INSERT INTO angebote(j) VALUES(?)", (daten,)).lastrowid
+
+    def angebot_loeschen(self, aid):
+        with self.db:
+            self.db.execute("DELETE FROM angebote WHERE id=? AND nummer IS NULL", (aid,))
+
+    def naechste_angebotsnummer(self, jahr):
+        davor = f"AN-{jahr}-"
+        hoechste = max((int(n[len(davor):]) for (n,) in self.db.execute(
+            "SELECT nummer FROM angebote WHERE nummer LIKE ?", (davor + "%",))), default=0)
+        return f"{davor}{hoechste + 1:04d}"
+
+    def naechste_nummer(self, jahr, kreis=None):
+        """Höchste vergebene Nummer im Format plus eins, mindestens die eingestellte Startnummer."""
+        kreis = kreis or self.einstellung("nummernkreis", {})
+        format = kreis.get("format", NUMMERNFORMAT)
+        davor, stellen, danach = (t.replace("{JJJJ}", f"{jahr:04d}").replace("{JJ}", f"{jahr % 100:02d}")
+                                  if isinstance(t, str) else t for t in nummernmuster(format))
+        muster = re.compile(re.escape(davor) + r"(\d+)" + re.escape(danach))
+        hoechste = max((int(m[1]) for (n,) in self.db.execute(
+            "SELECT nummer FROM rechnungen WHERE nummer IS NOT NULL")
+            if (m := muster.fullmatch(n))), default=0)
+        # Die Startnummer gilt nur in ihrem Jahr; ohne Jahr im Format immer
+        gilt = "{JJ" not in format or kreis.get("jahr") == jahr
+        start = kreis.get("start", 1) if gilt else 1
+        return f"{davor}{max(hoechste + 1, start):0{stellen}d}{danach}"
+
+
+FANG = 2  # Millimeter, ab denen ein Baustein an einer Kante einrastet
+
+
+def _kanten(bausteine, i, hoehen):
+    """Senkrechte und waagerechte Linien, an denen sich Baustein i ausrichten kann."""
+    x, y = [20, 105, 190], []  # Seitenränder und Seitenmitte
+    for n, a in enumerate(bausteine):
+        if n != i and a["typ"] != "positionen":
+            x += [a["x"], a["x"] + a["b"] / 2, a["x"] + a["b"]]
+            y += [a["y"], a["y"] + max(hoehen.get(n, 6), 6)]
+    return x, y
+
+
+def _einrasten(wert, anker, ziele):
+    """Verschiebt wert so, dass einer seiner Anker auf dem nächstgelegenen Ziel liegt."""
+    nah = [(abs(z - wert - o), z - o) for o in anker for z in ziele if abs(z - wert - o) <= FANG]
+    return round(min(nah)[1], 1) if nah else round(wert)
+
+
+def _buendig(wert, anker, ziele):
+    return sorted({z for z in ziele for o in anker if abs(wert + o - z) <= 0.5})
+
+
+def baustein_setzen(bausteine, i, x, y, einrasten=True, hoehen=None):
+    """Verschiebt einen Baustein und hält ihn auf der Seite und auf seiner Seite der Positionslinie.
+    Liefert die Linien (senkrechte x, waagerechte y), mit denen er nun bündig ist."""
+    b, andere, hoehen = bausteine[i], [a for n, a in enumerate(bausteine) if n != i], hoehen or {}
+    if b["typ"] == "positionen":
+        oberster = max((a["y"] for a in andere), default=0) + 5
+        b["y"] = min(max(round(y), oberster, 30), 230)
+        return [], []
+    ziele_x, ziele_y = _kanten(bausteine, i, hoehen)
+    anker_x, anker_y = (0, b["b"] / 2, b["b"]), (0, max(hoehen.get(i, 6), 6))
+    x = _einrasten(x, anker_x, ziele_x) if einrasten else round(x)
+    y = _einrasten(y, anker_y, ziele_y) if einrasten else round(y)
+    linie = next((a["y"] for a in andere if a["typ"] == "positionen"), 230)
+    b["x"] = min(max(x, 0), 210 - b["b"])
+    b["y"] = min(max(y, 5), linie - 5)
+    return _buendig(b["x"], anker_x, ziele_x), _buendig(b["y"], anker_y, ziele_y)
+
+
+def baustein_hoehe(bausteine, i, hoehe, hoehen, minimum):
+    """Ändert die Höhe, nie unter die des Inhalts; die Unterkante rastet ein."""
+    b = bausteine[i]
+    ziele = _kanten(bausteine, i, hoehen)[1]
+    b["h"] = min(max(_einrasten(hoehe, (b["y"],), ziele), round(minimum, 1), 4), 200)
+    return [], _buendig(b["y"], (b["h"],), ziele)
+
+
+def baustein_breite(bausteine, i, breite):
+    """Ändert die Breite; der rechte Rand rastet ein. Liefert die Linien wie baustein_setzen."""
+    b, ziele = bausteine[i], _kanten(bausteine, i, {})[0]
+    b["b"] = min(max(_einrasten(breite, (b["x"],), ziele), 15), 210 - b["x"])
+    return _buendig(b["x"], (b["b"],), ziele), []
+
+
+def vorlagen_auswahl(vorlagen):
+    """{Anzeigetext: ID} für die Auswahl im Entwurf, die Standardvorlage zuerst. Die ID None
+    heißt „jeweils die Standardvorlage“."""
+    standard = next((v for v in vorlagen if v["standard"]), None)
+    auswahl = {f"{standard['name'] if standard else 'Eingebaut'} (Standardvorlage)": None}
+    for v in vorlagen:
+        if v is not standard:
+            text, nummer = v["name"], 2
+            while text in auswahl:
+                text, nummer = f"{v['name']} ({nummer})", nummer + 1
+            auswahl[text] = v["id"]
+    return auswahl
+
+
+def nummernmuster(format):
+    """Prüft das Format und liefert (davor, Stellen, danach) rund um die laufende Nummer."""
+    teile = re.split(r"\{(N+)\}", format)
+    rest = "".join(teile[::2]).replace("{JJJJ}", "").replace("{JJ}", "")
+    # Die Nummer wird auch Ordner- und Dateiname, deshalb nur unkritische Zeichen
+    if len(teile) != 3 or not re.fullmatch(r"[A-Za-z0-9_.-]*", rest) or format.startswith(".") \
+            or format.endswith(".") or len(format) > 40:
+        raise Fehler("Das Nummernformat braucht genau einmal {N…} für die laufende Nummer. Außerdem "
+                     "sind {JJJJ}, {JJ}, Buchstaben, Ziffern, Punkt, Binde- und Unterstrich erlaubt.")
+    return teile[0], len(teile[1]), teile[2]
+
+
+def neue_rechnung(kunde_id=None):
+    heute = date.today()
+    return {"kunde_id": kunde_id, "datum": f"{heute:%d.%m.%Y}",
+            "leistungsdatum": f"{heute:%d.%m.%Y}",
+            "faellig": f"{heute + timedelta(days=14):%d.%m.%Y}",
+            "notiz": "", "betreff": "", "freitext": "", "positionen": [], "storno_zu": None, "vorlage_id": None}
+
+
+def neues_angebot(kunde_id=None):
+    """Wie eine Rechnung aufgebaut; „faellig“ heißt hier „gültig bis“."""
+    a = neue_rechnung(kunde_id)
+    a.update(art="angebot", faellig=faellig_am(a["datum"], ANGEBOT_GUELTIG),
+             notiz="Wir freuen uns auf Ihren Auftrag.")
+    return a
+
+
+def duplikat(original):
+    """Neuer Entwurf mit gleichem Inhalt, neuem Datum und gleicher Frist."""
+    if original.get("storno_zu"):
+        raise Fehler("Ein Storno kann nicht dupliziert werden.")
+    neu = (neues_angebot if original.get("art") == "angebot" else neue_rechnung)(original["kunde_id"])
+    for feld in ("betreff", "freitext", "notiz", "vorlage_id"):
+        neu[feld] = original.get(feld, neu[feld])
+    neu["positionen"] = [{k: p[k] for k in ("text", "menge", "preis", "einheit", "satz")}
+                         for p in original["positionen"]]
+    tage = (datum(original["faellig"]) - datum(original["datum"])).days
+    if tage >= 0:
+        neu["faellig"] = faellig_am(neu["datum"], tage)
+    return neu
+
+
+def storno_entwurf(original):
+    """Stornorechnung: gleiche Positionen mit umgekehrter Menge."""
+    r = neue_rechnung(original["kunde_id"])
+    r["leistungsdatum"] = original["leistungsdatum"]
+    r["betreff"] = original.get("betreff", "")
+    r["faellig"] = r["datum"]
+    r["positionen"] = [{**p, "menge": str(-zahl(p["menge"])).replace(".", ",")}
+                       for p in original["positionen"]]
+    r["storno_zu"] = {"nummer": original["nummer"], "datum": original["datum"],
+                      "firma": original.get("firma"), "vorlage": original.get("vorlage")}
+    r["vorlage_id"] = original.get("vorlage_id")
+    r["kleinunternehmer"] = original["kleinunternehmer"]
+    r["notiz"] = f"Storno der Rechnung {original['nummer']} vom {original['datum']}."
+    return r

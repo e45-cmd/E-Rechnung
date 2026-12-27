@@ -1,0 +1,65 @@
+"""Reiter „Artikel“: wiederverwendbare Leistungen und Waren."""
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+import kern
+from dialoge import Dialog, Textfeld, knoepfe, kontextmenue, tabelle
+
+
+class ArtikelDialog(Dialog):
+    def __init__(self, app, artikel):
+        super().__init__(app, "Artikel")
+        self.artikel = artikel
+        self.v = {}
+        felder = (("nummer", "Artikelnummer", None), ("text", "Beschreibung *", None),
+                  ("einheit", "Einheit", list(kern.EINHEITEN)), ("preis", "Preis netto *", None),
+                  ("satz", "USt % (0 = Reverse Charge EU)", kern.SAETZE))
+        vorgabe = {"einheit": "Stück", "satz": "19"}
+        for i, (s, titel, werte) in enumerate(felder):
+            ttk.Label(self.rahmen, text=titel).grid(row=i, column=0, sticky="w", pady=2, padx=(0, 10))
+            self.v[s] = tk.StringVar(value=artikel.get(s, vorgabe.get(s, "")))
+            if s == "text":
+                feld = Textfeld(self.rahmen, self.v[s], width=50, height=4)
+            elif werte:
+                feld = ttk.Combobox(self.rahmen, textvariable=self.v[s], values=werte,
+                                    state="readonly", width=12)
+            else:
+                feld = ttk.Entry(self.rahmen, textvariable=self.v[s], width=44)
+            feld.grid(row=i, column=1, sticky="w", pady=2)
+        ttk.Button(self.rahmen, text="Speichern", command=self.speichern).grid(
+            row=len(felder), column=1, sticky="e", pady=(10, 0))
+
+    def speichern(self):
+        a = {s: v.get().strip() for s, v in self.v.items()}
+        if self.artikel.get("id"):
+            a["id"] = self.artikel["id"]
+        self.app.speicher.artikel_speichern(a)
+        self.destroy()
+        self.app.laden()
+
+
+def artikel_reiter(app, eltern):
+    """Baut den Reiter und liefert die Tabelle zum Befüllen."""
+    def gewaehlt():
+        auswahl = tab.selection()
+        if not auswahl:
+            raise kern.Fehler("Bitte zuerst einen Artikel auswählen.")
+        return next(a for a in app.speicher.artikel() if a["id"] == int(auswahl[0]))
+
+    def bearbeiten(_=None):
+        ArtikelDialog(app, gewaehlt())
+
+    def loeschen():
+        a = gewaehlt()
+        if messagebox.askyesno("Artikel löschen", f"„{kern.einzeilig(a['text'])}“ endgültig löschen?"):
+            app.speicher.artikel_loeschen(a["id"])
+            app.laden()
+
+    knoepfe(eltern, ("Neuer Artikel", lambda: ArtikelDialog(app, {})),
+            ("Bearbeiten", bearbeiten), ("Löschen", loeschen)).pack(anchor="w")
+    tab = tabelle(eltern, [("Nummer", 100, "w"), ("Beschreibung", 400, "w"), ("Einheit", 90, "w"),
+                           ("Preis netto", 110, "e"), ("USt %", 60, "e")])
+    tab.pack(fill="both", expand=True, pady=8)
+    tab.bind("<Double-1>", bearbeiten)
+    kontextmenue(tab, ("Bearbeiten", bearbeiten), ("Löschen", loeschen))
+    return tab

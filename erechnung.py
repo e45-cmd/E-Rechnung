@@ -1,0 +1,256 @@
+"""CII-XML, ZUGFeRD-PDF und Prüfung."""
+import hashlib
+import json
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import facturx
+from saxonche import PySaxonProcessor
+
+from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
+                  datum, pruefe, telefon)
+from pdf import baue_pdf
+
+NS = {
+    "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
+    "ram": "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100",
+    "udt": "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100",
+    "qdt": "urn:un:unece:uncefact:data:standard:QualifiedDataType:100",
+}
+for _p, _u in NS.items():
+    ET.register_namespace(_p, _u)
+
+PROFIL = {
+    "zugferd": "urn:cen.eu:en16931:2017",
+    "xrechnung": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+}
+
+
+def _e(eltern, name, text=None, **attr):
+    praefix, lokal = name.split(":")
+    el = ET.SubElement(eltern, f"{{{NS[praefix]}}}{lokal}", attr)
+    if text is not None:
+        el.text = str(text)
+    return el
+
+
+def _datum(eltern, name, wert, typ="udt"):
+    _e(_e(eltern, name), f"{typ}:DateTimeString", f"{datum(wert):%Y%m%d}", format="102")
+
+
+def _d(wert):
+    return f"{wert:.2f}"
+
+
+def _iban(text):
+    return text.replace(" ", "").upper()
+
+
+def _partei(eltern, name, daten, verkaeufer):
+    p = _e(eltern, name)
+    ustid = daten.get("ustid", "").replace(" ", "").upper()
+    steuernr = daten.get("steuernr", "").strip()
+    if verkaeufer and not ustid:
+        _e(p, "ram:ID", steuernr)  # BR-CO-26 verlangt eine Verkäuferkennung
+    _e(p, "ram:Name", daten["name"].strip())
+    if verkaeufer:
+        k = _e(p, "ram:DefinedTradeContact")
+        _e(k, "ram:PersonName", daten["kontakt"].strip())
+        _e(_e(k, "ram:TelephoneUniversalCommunication"), "ram:CompleteNumber", telefon(daten))
+        _e(_e(k, "ram:EmailURIUniversalCommunication"), "ram:URIID", daten["email"].strip())
+    a = _e(p, "ram:PostalTradeAddress")
+    _e(a, "ram:PostcodeCode", daten["plz"].strip())
+    _e(a, "ram:LineOne", daten["strasse"].strip())
+    _e(a, "ram:CityName", daten["ort"].strip())
+    _e(a, "ram:CountryID", daten.get("land") or "DE")
+    _e(_e(p, "ram:URIUniversalCommunication"), "ram:URIID", daten["email"].strip(), schemeID="EM")
+    if ustid:
+        _e(_e(p, "ram:SpecifiedTaxRegistration"), "ram:ID", ustid, schemeID="VA")
+    if verkaeufer and steuernr:
+        _e(_e(p, "ram:SpecifiedTaxRegistration"), "ram:ID", steuernr, schemeID="FC")
+
+
+def baue_xml(rechnung, firma, kunde, art):
+    ku = rechnung["kleinunternehmer"]
+    s = berechne(rechnung, ku)
+
+    def kategorie(satz):
+        return "E" if ku else "AE" if satz == 0 else "S"
+
+    storno = rechnung.get("storno_zu")
+    wurzel = ET.Element(f"{{{NS['rsm']}}}CrossIndustryInvoice")
+
+    ctx = _e(wurzel, "rsm:ExchangedDocumentContext")
+    _e(_e(ctx, "ram:BusinessProcessSpecifiedDocumentContextParameter"), "ram:ID",
+       "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0")
+    _e(_e(ctx, "ram:GuidelineSpecifiedDocumentContextParameter"), "ram:ID", PROFIL[art])
+
+    doc = _e(wurzel, "rsm:ExchangedDocument")
+    _e(doc, "ram:ID", rechnung["nummer"])
+    _e(doc, "ram:TypeCode", "384" if storno else "380")
+    _datum(doc, "ram:IssueDateTime", rechnung["datum"])
+    for feld in ("betreff", "freitext", "notiz"):
+        if rechnung.get(feld, "").strip():
+            _e(_e(doc, "ram:IncludedNote"), "ram:Content", rechnung[feld].strip())
+
+    tx = _e(wurzel, "rsm:SupplyChainTradeTransaction")
+    for nr, p in enumerate(s["positionen"], 1):
+        z = _e(tx, "ram:IncludedSupplyChainTradeLineItem")
+        _e(_e(z, "ram:AssociatedDocumentLineDocument"), "ram:LineID", nr)
+        produkt = _e(z, "ram:SpecifiedTradeProduct")
+        name, *rest = p["text"].strip().splitlines()
+        _e(produkt, "ram:Name", name.strip())
+        if rest:
+            _e(produkt, "ram:Description", "\n".join(rest).strip())
+        ag = _e(z, "ram:SpecifiedLineTradeAgreement")
+        _e(_e(ag, "ram:NetPriceProductTradePrice"), "ram:ChargeAmount", f"{p['preis_d']:f}")
+        _e(_e(z, "ram:SpecifiedLineTradeDelivery"), "ram:BilledQuantity", f"{p['menge_d']:f}",
+           unitCode=EINHEITEN[p["einheit"]])
+        st = _e(z, "ram:SpecifiedLineTradeSettlement")
+        t = _e(st, "ram:ApplicableTradeTax")
+        _e(t, "ram:TypeCode", "VAT")
+        _e(t, "ram:CategoryCode", kategorie(p["satz_d"]))
+        _e(t, "ram:RateApplicablePercent", _d(p["satz_d"]))
+        _e(_e(st, "ram:SpecifiedTradeSettlementLineMonetarySummation"),
+           "ram:LineTotalAmount", _d(p["netto"]))
+
+    ag = _e(tx, "ram:ApplicableHeaderTradeAgreement")
+    _e(ag, "ram:BuyerReference",
+       kunde.get("referenz", "").strip() or kunde["email"].strip())
+    _partei(ag, "ram:SellerTradeParty", firma, True)
+    _partei(ag, "ram:BuyerTradeParty", kunde, False)
+
+    lief = _e(tx, "ram:ApplicableHeaderTradeDelivery")
+    _datum(_e(lief, "ram:ActualDeliverySupplyChainEvent"), "ram:OccurrenceDateTime",
+           rechnung["leistungsdatum"])
+
+    ab = _e(tx, "ram:ApplicableHeaderTradeSettlement")
+    _e(ab, "ram:PaymentReference", rechnung["nummer"])
+    _e(ab, "ram:InvoiceCurrencyCode", "EUR")
+    zm = _e(ab, "ram:SpecifiedTradeSettlementPaymentMeans")
+    _e(zm, "ram:TypeCode", "58")
+    konto = _e(zm, "ram:PayeePartyCreditorFinancialAccount")
+    _e(konto, "ram:IBANID", _iban(firma["iban"]))
+    _e(konto, "ram:AccountName", firma.get("kontoinhaber", "").strip() or firma["name"].strip())
+    if firma.get("bic", "").strip():
+        _e(_e(zm, "ram:PayeeSpecifiedCreditorFinancialInstitution"), "ram:BICID", _iban(firma["bic"]))
+    for g in s["gruppen"]:
+        t = _e(ab, "ram:ApplicableTradeTax")
+        _e(t, "ram:CalculatedAmount", _d(g["steuer"]))
+        _e(t, "ram:TypeCode", "VAT")
+        art_der_steuer = kategorie(g["satz"])
+        if art_der_steuer != "S":
+            _e(t, "ram:ExemptionReason", KU_HINWEIS if ku else RC_HINWEIS)
+        _e(t, "ram:BasisAmount", _d(g["basis"]))
+        _e(t, "ram:CategoryCode", art_der_steuer)
+        if art_der_steuer == "AE":
+            _e(t, "ram:ExemptionReasonCode", "VATEX-EU-AE")
+        _e(t, "ram:RateApplicablePercent", _d(g["satz"]))
+    zb = _e(ab, "ram:SpecifiedTradePaymentTerms")
+    _e(zb, "ram:Description", zahlungstext(rechnung))
+    _datum(zb, "ram:DueDateDateTime", rechnung["faellig"])
+    su = _e(ab, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
+    _e(su, "ram:LineTotalAmount", _d(s["netto"]))
+    _e(su, "ram:TaxBasisTotalAmount", _d(s["netto"]))
+    _e(su, "ram:TaxTotalAmount", _d(s["steuer"]), currencyID="EUR")
+    _e(su, "ram:GrandTotalAmount", _d(s["brutto"]))
+    _e(su, "ram:DuePayableAmount", _d(s["brutto"]))
+    if storno:
+        ref = _e(ab, "ram:InvoiceReferencedDocument")
+        _e(ref, "ram:IssuerAssignedID", storno["nummer"])
+        _datum(ref, "ram:FormattedIssueDateTime", storno["datum"], "qdt")
+
+    ET.indent(wurzel)
+    return ET.tostring(wurzel, encoding="UTF-8", xml_declaration=True)
+
+
+def zahlungstext(rechnung):
+    if rechnung.get("storno_zu"):
+        return "Stornorechnung: Der Betrag wird gutgeschrieben bzw. verrechnet."
+    return f"Zahlbar ohne Abzug bis {rechnung['faellig']}."
+
+
+def schematron(xml, xsl):
+    """Liefert die Meldungen (Schwere, Text) eines kompilierten Schematrons."""
+    with PySaxonProcessor(license=False) as proc:
+        ex = proc.new_xslt30_processor().compile_stylesheet(stylesheet_file=str(xsl))
+        knoten = proc.parse_xml(xml_text=xml.decode("utf-8"))
+        svrl = ex.transform_to_string(xdm_node=knoten)
+    meldungen = []
+    for el in ET.fromstring(svrl.encode("utf-8")).iter():
+        if el.tag.split("}")[-1] in ("failed-assert", "successful-report"):
+            schwere = el.get("flag") or el.get("role") or "fatal"
+            text = " ".join("".join(el.itertext()).split())
+            meldungen.append((schwere, f"{el.get('id', '')} {text}".strip()))
+    return meldungen
+
+
+def pruefe_xml(xml, art):
+    """XSD und EN-16931-Regeln, für XRechnung zusätzlich die KoSIT-Regeln.
+    Wirft Fehler bei Verstößen, gibt Hinweise/Warnungen zurück."""
+    try:
+        facturx.xml_check_xsd(xml, flavor="factur-x", level="en16931")
+    except Exception as e:
+        raise Fehler(f"XML-Schema verletzt:\n{e}")
+    en16931 = (Path(facturx.__file__).parent / "xsd_and_schematron" / "facturx-en16931"
+               / "FACTUR-X_EN16931.xslt")
+    # Die Factur-X-Regeln lassen die XRechnung-Kennung nicht zu: inhaltsgleich mit
+    # der EN-16931-Kennung prüfen, die KoSIT-Regeln dann am Original.
+    basis_xml = xml.replace(f">{PROFIL['xrechnung']}<".encode(), f">{PROFIL['zugferd']}<".encode())
+    alle = schematron(basis_xml, en16931)
+    if art == "xrechnung":
+        alle += schematron(xml, BASIS / "regeln" / "XRechnung-CII.xsl")
+    hart = [t for s, t in alle if s.lower() in ("fatal", "error")]
+    if hart:
+        raise Fehler("Die Prüfregeln melden Fehler:\n• " + "\n• ".join(hart))
+    return [t for _, t in alle]
+
+
+def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD):
+    """Erzeugt und prüft beide Formate. Gibt {Dateiname: Inhalt} und Hinweise zurück."""
+    pruefe(rechnung, firma, kunde)
+    xr = baue_xml(rechnung, firma, kunde, "xrechnung")
+    zf = baue_xml(rechnung, firma, kunde, "zugferd")
+    hinweise = pruefe_xml(xr, "xrechnung") + pruefe_xml(zf, "zugferd")
+    pdf = facturx.generate_from_binary(
+        baue_pdf(rechnung, firma, kunde, vorlage), zf, flavor="factur-x", level="en16931",
+        lang="de-DE",
+        pdf_metadata={"author": firma["name"], "title": f"Rechnung {rechnung['nummer']}",
+                      "subject": "E-Rechnung", "keywords": "ZUGFeRD"})
+    nr = rechnung["nummer"]
+    return {f"{nr}_ZUGFeRD.pdf": pdf, f"{nr}_XRechnung.xml": xr}, hinweise
+
+
+def festschreiben(speicher, rid):
+    """Vergibt die Nummer, erzeugt die Dateien und archiviert sie unveränderlich.
+    Bei einem Fehler bleibt der Entwurf ohne Nummer."""
+    r = speicher.rechnung(rid)
+    if r["nummer"]:
+        raise Fehler("Die Rechnung ist bereits festgeschrieben.")
+    firma, vorlage = speicher.absender_und_vorlage(r)
+    kunde = speicher.kunde(r["kunde_id"])
+    if not r.get("storno_zu"):  # ein Storno behält den Steuerfall des Originals
+        r["kleinunternehmer"] = firma.get("kleinunternehmer", False)
+    r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year)
+    dateien, hinweise = erzeuge(r, firma, kunde, vorlage)
+
+    if not speicher.archiv.is_dir():
+        raise Fehler(f"Der Rechnungsordner ist nicht erreichbar:\n{speicher.archiv}")
+    ordner = speicher.archiv / r["nummer"]
+    if (ordner / "sha256.txt").exists():
+        raise Fehler(f"Im Rechnungsordner gibt es {r['nummer']} bereits:\n{ordner}\n"
+                     "Bitte unter „Speicherorte“ prüfen, ob Datenbank und Ordner zusammengehören.")
+    ordner.mkdir(exist_ok=True)
+    summen = []
+    for name, inhalt in dateien.items():
+        (ordner / name).write_bytes(inhalt)
+        (ordner / name).chmod(0o444)
+        summen.append(f"{hashlib.sha256(inhalt).hexdigest()}  {name}")
+    (ordner / "sha256.txt").write_text("\n".join(summen) + "\n", encoding="utf-8")
+
+    r.update(firma=firma, kunde=kunde, vorlage={k: v for k, v in vorlage.items() if k != "id"})
+    daten = json.dumps({x: y for x, y in r.items() if x not in ("id", "nummer")})
+    with speicher.db:
+        speicher.db.execute("UPDATE rechnungen SET nummer=?, j=? WHERE id=?",
+                            (r["nummer"], daten, rid))
+    return r["nummer"], hinweise
