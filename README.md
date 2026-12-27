@@ -40,6 +40,25 @@ aus demselben Release vergleichen. In PowerShell, im Ordner mit der Datei:
 (Get-FileHash E-Rechnung.exe).Hash
 ```
 
+## Ohne .exe starten
+
+Du kannst das Programm auch direkt aus dem Quellcode ausführen, etwa wenn Windows die unsignierte
+`.exe` blockiert.
+
+1. **Python 3.14** von [python.org](https://www.python.org/downloads/windows/) installieren und dabei
+   *Add python.exe to PATH* anhaken.
+2. Den [Quellcode als ZIP](https://github.com/e45-cmd/E-Rechnung/archive/refs/heads/main.zip)
+   herunterladen und in einen eigenen Ordner entpacken.
+3. Im entpackten Ordner `start.bat` doppelklicken. Beim ersten Mal werden die benötigten Pakete aus
+   dem Internet geladen (nach `%LOCALAPPDATA%\er-venv`), das dauert etwas. Danach startet das
+   Programm sofort.
+
+Zwei Unterschiede zur `.exe`:
+
+- **Deine Daten** liegen im Unterordner `daten` des Programmordners, nicht unter `%APPDATA%`.
+- **Updates** installierst du selbst: neue ZIP herunterladen, entpacken und den Ordner `daten` aus
+  dem alten in den neuen Ordner kopieren. Vorher sichern.
+
 ## Erste Schritte
 
 1. Reiter **Meine Firma** ausfüllen (auch Logo und Kleinunternehmer-Schalter). Zum Speichern reicht
@@ -78,7 +97,7 @@ laufende Nummer stellst du im Reiter **Einstellungen** ein.
 ## Deine Daten
 
 Datenbank und Rechnungen liegen unter `%APPDATA%\E-Rechnung`, oder in einem Ordner `daten` neben
-der `.exe`, falls du einen anlegst. Im Reiter **Speicherorte** kannst du beides an andere Orte
+der `.exe`, falls du einen anlegst (beim Start aus dem Quellcode: immer im Ordner `daten`). Im Reiter **Speicherorte** kannst du beides an andere Orte
 legen; liegt dort noch keine Datenbank, werden die Daten kopiert und der alte Stand bleibt liegen.
 
 - **Sichere regelmäßig**: Reiter **Einstellungen** → *Jetzt sichern*. *Wiederherstellen* entpackt
@@ -119,5 +138,5 @@ Freie Software unter der [Apache-Lizenz 2.0](LICENSE). Verwendete Fremdsoftware:
 
 ## Für Entwickler
 
-Aus dem Quellcode startet das Programm mit `start.bat` (Python 3.14). Alles Weitere steht im
+Zum Start aus dem Quellcode siehe [Ohne .exe starten](#ohne-exe-starten). Alles Weitere steht im
 [Engineering Guide](docs/ENGINEERING.md).
