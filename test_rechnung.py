@@ -302,6 +302,52 @@ class Test(unittest.TestCase):
             self.assertEqual((neu / "daten.db").read_bytes(), b"x")
             self.assertFalse(alt.exists())
 
+    def test_verfaelschtes_storno_wird_abgelehnt(self):
+        self.sp.firma_speichern(FIRMA)
+        r = kern.neue_rechnung(self.sp.kunde_speichern(dict(KUNDE)))
+        r["positionen"] = [position()]
+        rid = self.sp.rechnung_speichern(r)
+        erechnung.festschreiben(self.sp, rid)
+        anderer = self.sp.kunde_speichern({**KUNDE, "name": "Andere GmbH", "referenz": ""})
+        entwurf = kern.storno_entwurf(self.sp.rechnung(rid))
+        sid = self.sp.rechnung_speichern(entwurf)
+        for feld, wert in (("kunde_id", anderer), ("positionen", [position(preis="999,00")]),
+                           ("leistungsdatum", "01.01.2020")):
+            self.sp.rechnung_speichern({**entwurf, "id": sid, feld: wert})
+            with self.assertRaisesRegex(kern.Fehler, "weicht von"):
+                erechnung.festschreiben(self.sp, sid)
+        self.assertIsNone(self.sp.rechnung(sid)["nummer"])
+        self.sp.rechnung_speichern({**entwurf, "id": sid})
+        erechnung.festschreiben(self.sp, sid)
+        zweites = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
+        with self.assertRaisesRegex(kern.Fehler, "bereits storniert"):
+            erechnung.festschreiben(self.sp, zweites)
+
+    def test_aktionen_nach_status_und_zahlung_nach_storno(self):
+        self.sp.firma_speichern(FIRMA)
+        r = kern.neue_rechnung(self.sp.kunde_speichern(dict(KUNDE)))
+        r["positionen"] = [position()]
+        rid = self.sp.rechnung_speichern(r)
+
+        def aktionen(i, bezahlt=False):
+            return kern.rechnung_aktionen(self.sp.rechnung(i), self.sp.rechnungen(), bezahlt)
+
+        self.assertEqual(aktionen(rid), {"oeffnen", "loeschen", "festschreiben", "duplizieren"})
+        erechnung.festschreiben(self.sp, rid)
+        fertig = {"oeffnen", "export", "ordner", "duplizieren"}
+        self.assertEqual(aktionen(rid), fertig | {"bezahlt", "stornieren"})
+        self.sp.zahlung_speichern(rid, "01.02.2026")
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
+        self.assertEqual(aktionen(sid), {"oeffnen", "loeschen", "festschreiben"})
+        self.assertNotIn("stornieren", aktionen(rid, True))  # Storno-Entwurf liegt schon vor
+        erechnung.festschreiben(self.sp, sid)
+        self.assertEqual(aktionen(rid, True), fertig | {"zuruecknehmen"})
+        self.assertEqual(aktionen(sid), {"oeffnen", "export", "ordner"})
+        with self.assertRaises(kern.Fehler):
+            self.sp.zahlung_speichern(rid, "01.03.2026")
+        self.sp.zahlung_speichern(rid, None)
+        self.assertEqual(self.sp.zahlungen(), {})
+
     def test_reverse_charge(self):
         eu = {**KUNDE, "land": "AT", "ustid": "ATU12345678"}
         self.sp.firma_speichern(FIRMA)

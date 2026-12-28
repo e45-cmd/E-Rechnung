@@ -41,6 +41,11 @@ class Auswahlfeld(ttk.Frame):
         self.winfo_toplevel().bind("<Button-1>", self.daneben_geklickt, add="+")
         self.setzen(wert_id)
 
+    def sperren(self):
+        self.schliessen()
+        for kind in self.winfo_children():
+            kind.state(["disabled"])
+
     def focus_set(self):
         self.feld.focus_set()
 
@@ -64,6 +69,8 @@ class Auswahlfeld(ttk.Frame):
             self.oeffnen()
 
     def oeffnen(self):
+        if self.feld.instate(["disabled"]):
+            return
         # Steht schon eine Auswahl im Feld, ist das kein Suchtext: alles anzeigen
         suche = "" if self.wert_id is not None else self.text.get().strip()
         self.treffer = kern.suchen(self.eintraege, suche, self.felder)

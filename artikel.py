@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import kern
-from dialoge import Dialog, Textfeld, knoepfe, kontextmenue, tabelle
+from dialoge import Dialog, Textfeld, doppelklick, knoepfe, kontextmenue, mit_auswahl, tabelle
 
 
 class ArtikelDialog(Dialog):
@@ -28,6 +28,10 @@ class ArtikelDialog(Dialog):
             feld.grid(row=i, column=1, sticky="w", pady=2)
         ttk.Button(self.rahmen, text="Speichern", command=self.speichern).grid(
             row=len(felder), column=1, sticky="e", pady=(10, 0))
+        self.stand_merken()
+
+    def stand(self):
+        return [v.get() for v in self.v.values()]
 
     def speichern(self):
         a = {s: v.get().strip() for s, v in self.v.items()}
@@ -46,7 +50,7 @@ def artikel_reiter(app, eltern):
             raise kern.Fehler("Bitte zuerst einen Artikel auswählen.")
         return next(a for a in app.speicher.artikel() if a["id"] == int(auswahl[0]))
 
-    def bearbeiten(_=None):
+    def bearbeiten():
         ArtikelDialog(app, gewaehlt())
 
     def loeschen():
@@ -55,11 +59,13 @@ def artikel_reiter(app, eltern):
             app.speicher.artikel_loeschen(a["id"])
             app.laden()
 
-    knoepfe(eltern, ("Neuer Artikel", lambda: ArtikelDialog(app, {})),
-            ("Bearbeiten", bearbeiten), ("Löschen", loeschen)).pack(anchor="w")
+    leiste = knoepfe(eltern, ("Neuer Artikel", lambda: ArtikelDialog(app, {})),
+                     ("Bearbeiten", bearbeiten), ("Löschen", loeschen))
+    leiste.pack(anchor="w")
     tab = tabelle(eltern, [("Nummer", 100, "w"), ("Beschreibung", 400, "w"), ("Einheit", 90, "w"),
                            ("Preis netto", 110, "e"), ("USt %", 60, "e")])
     tab.pack(fill="both", expand=True, pady=8)
-    tab.bind("<Double-1>", bearbeiten)
-    kontextmenue(tab, ("Bearbeiten", bearbeiten), ("Löschen", loeschen))
+    doppelklick(tab, bearbeiten)
+    menue = kontextmenue(tab, ("Bearbeiten", bearbeiten), ("Löschen", loeschen))
+    app.pruefer.append(mit_auswahl(tab, leiste.winfo_children()[1:], menue))
     return tab

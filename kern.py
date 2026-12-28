@@ -554,7 +554,9 @@ class Speicher:
     def zahlung_speichern(self, rid, bezahlt_am):
         """bezahlt_am leer nimmt die Zahlung zurück."""
         r = self.rechnung(rid)
-        if not r["nummer"] or r.get("storno_zu") or r["nummer"] in stornierte_nummern(self.rechnungen()):
+        # Zurücknehmen geht immer, auch wenn die Rechnung inzwischen storniert ist
+        if bezahlt_am and (not r["nummer"] or r.get("storno_zu")
+                           or r["nummer"] in stornierte_nummern(self.rechnungen())):
             raise Fehler("Nur festgeschriebene, nicht stornierte Rechnungen können bezahlt werden.")
         with self.db:
             if bezahlt_am:
@@ -720,6 +722,40 @@ def duplikat(original):
     if tage >= 0:
         neu["faellig"] = faellig_am(neu["datum"], tage)
     return neu
+
+
+def rechnung_aktionen(rechnung, rechnungen, bezahlt):
+    """Was mit dieser Rechnung gerade möglich ist. rechnungen: alle; bezahlt: liegt eine Zahlung vor?"""
+    storno = bool(rechnung.get("storno_zu"))
+    if not rechnung["nummer"]:
+        aktionen = {"oeffnen", "loeschen", "festschreiben"}
+    else:
+        aktionen = {"oeffnen", "export", "ordner"}
+        if not storno and rechnung["nummer"] not in stornierte_nummern(rechnungen):
+            aktionen.add("bezahlt")
+        # auch ein Storno-Entwurf zählt: es gibt je Rechnung nur ein Storno
+        if not storno and not any((r.get("storno_zu") or {}).get("nummer") == rechnung["nummer"]
+                                  for r in rechnungen):
+            aktionen.add("stornieren")
+    if not storno:
+        aktionen.add("duplizieren")
+    if bezahlt:
+        aktionen.add("zuruecknehmen")
+    return aktionen
+
+
+def pruefe_storno(storno, rechnungen):
+    """Ein Storno muss die Originalrechnung genau aufheben."""
+    nummer = storno["storno_zu"]["nummer"]
+    original = next((r for r in rechnungen if r["nummer"] == nummer), None)
+    if original is None:
+        raise Fehler(f"Die stornierte Rechnung {nummer} wurde nicht gefunden.")
+    if nummer in stornierte_nummern(rechnungen):
+        raise Fehler(f"{nummer} ist bereits storniert.")
+    soll = storno_entwurf(original)
+    if any(storno.get(f) != soll[f] for f in ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer")):
+        raise Fehler(f"Der Storno-Entwurf weicht von {nummer} ab (Kunde, Leistungsdatum oder "
+                     "Positionen).\nBitte den Entwurf löschen und erneut „Stornieren“ wählen.")
 
 
 def storno_entwurf(original):

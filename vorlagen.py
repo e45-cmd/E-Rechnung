@@ -1,5 +1,6 @@
 """Vorlagen verwalten und bearbeiten."""
 import copy
+import json
 import os
 import tempfile
 import tkinter as tk
@@ -8,7 +9,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 import kern
 import pdf
 from baukasten import Baukasten
-from dialoge import Dialog, formular, knoepfe, kontextmenue, tabelle
+from dialoge import Dialog, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl, tabelle
 
 MUSTERFIRMA = {"name": "Ihre Firma GmbH", "strasse": "Musterstraße 1", "plz": "12345",
                "ort": "Musterstadt", "ustid": "DE123456789", "steuernr": "", "kontakt": "Max Muster",
@@ -152,6 +153,7 @@ class VorlageDialog(Dialog):
                 feld.bind(ereignis, self.vorschau.aktualisieren, add="+")
         self.stil_davor = v["stil"]
         self.var["stil"].trace_add("write", self.stil_geaendert)
+        self.stand_merken()
         self.vorschau.aktualisieren()
         if not self.lage_gemerkt:
             self.update_idletasks()
@@ -392,6 +394,9 @@ class VorlageDialog(Dialog):
         v["firma"]["kleinunternehmer"] = self.ku.get()
         return v
 
+    def stand(self):
+        return json.dumps(self.sammeln(), sort_keys=True)
+
     def lesen(self):
         v = self.sammeln()
         v["name"] = v["name"].strip()
@@ -451,12 +456,16 @@ def vorlagen_reiter(app, eltern):
             app.speicher.vorlage_loeschen(v["id"])
             app.laden()
 
-    knoepfe(eltern, ("Neue Vorlage", neu),
-            ("Bearbeiten", lambda: VorlageDialog(app, gewaehlt())),
-            ("Duplizieren", duplizieren), ("Löschen", loeschen)).pack(anchor="w")
+    def bearbeiten():
+        VorlageDialog(app, gewaehlt())
+
+    leiste = knoepfe(eltern, ("Neue Vorlage", neu), ("Bearbeiten", bearbeiten),
+                     ("Duplizieren", duplizieren), ("Löschen", loeschen))
+    leiste.pack(anchor="w")
     tab = tabelle(eltern, [("Vorlage", 300, "w"), ("Firmendaten", 320, "w"), ("Standard", 90, "w")])
     tab.pack(fill="both", expand=True, pady=8)
-    tab.bind("<Double-1>", lambda _: VorlageDialog(app, gewaehlt()))
-    kontextmenue(tab, ("Bearbeiten", lambda: VorlageDialog(app, gewaehlt())),
-                 ("Duplizieren", duplizieren), ("Löschen", loeschen))
+    doppelklick(tab, bearbeiten)
+    menue = kontextmenue(tab, ("Bearbeiten", bearbeiten), ("Duplizieren", duplizieren),
+                         ("Löschen", loeschen))
+    app.pruefer.append(mit_auswahl(tab, leiste.winfo_children()[1:], menue))
     return tab

@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import angebot
 import kern
-from dialoge import knoepfe, kontextmenue, tabelle
+from dialoge import doppelklick, knoepfe, kontextmenue, nach_auswahl, tabelle
 
 
 def angebote_reiter(app, eltern, dialog):
@@ -28,7 +28,7 @@ def angebote_reiter(app, eltern, dialog):
             raise kern.Fehler("Bitte zuerst im Reiter „Kunden“ einen Kunden anlegen.")
         dialog(app, kern.neues_angebot())
 
-    def oeffnen(_=None):
+    def oeffnen():
         a = gewaehlt()
         if a["nummer"]:
             os.startfile(angebot.datei(app.speicher, a["nummer"]).parent)
@@ -64,15 +64,28 @@ def angebote_reiter(app, eltern, dialog):
 
     eintraege = (("Öffnen", oeffnen), ("Duplizieren", duplizieren),
                  ("In Rechnung umwandeln", umwandeln), ("Entwurf löschen", loeschen))
-    knoepfe(eltern, ("Neues Angebot", neu), *eintraege).pack(anchor="w")
+    oben = knoepfe(eltern, ("Neues Angebot", neu), *eintraege)
+    oben.pack(anchor="w")
     tab = tabelle(eltern, [("Nummer", 120, "w"), ("Datum", 90, "w"), ("Kunde", 240, "w"),
                            ("Betrag", 100, "e"), ("Gültig bis", 90, "w"), ("Status", 180, "w")])
     tab.pack(fill="both", expand=True, pady=8)
-    tab.bind("<Double-1>", oeffnen)
-    kontextmenue(tab, *eintraege)
+    doppelklick(tab, oeffnen)
+    menue = kontextmenue(tab, *eintraege, ("PDF speichern…", speichern_unter))
     unten = ttk.Frame(eltern)
     unten.pack(fill="x")
-    knoepfe(unten, ("PDF speichern…", speichern_unter)).pack(side="left")
+    pdfleiste = knoepfe(unten, ("PDF speichern…", speichern_unter))
+    pdfleiste.pack(side="left")
+    namen = {"Öffnen": "oeffnen", "Duplizieren": "duplizieren", "In Rechnung umwandeln": "umwandeln",
+             "Entwurf löschen": "loeschen", "PDF speichern…": "pdf"}
+
+    def erlaubt():
+        if not tab.selection():
+            return set()
+        aktionen = angebot.aktionen(gewaehlt())
+        return {text for text, aktion in namen.items() if aktion in aktionen}
+
+    app.pruefer.append(nach_auswahl(
+        tab, [*oben.winfo_children()[1:], *pdfleiste.winfo_children()], menue, erlaubt))
 
     def laden():
         tab.delete(*tab.get_children())

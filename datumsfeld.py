@@ -18,7 +18,7 @@ class Datumsfeld(ttk.Frame):
         self.feld.pack(side="left")
         ttk.Button(self, text="▾", width=2, takefocus=False, command=self.umschalten).pack(side="left")
         self.klappe = ttk.Frame(fenster, relief="solid", borderwidth=1, padding=4)
-        self.feld.bind("<Escape>", lambda _: self.schliessen())
+        self.feld.bind("<Escape>", self.abbrechen)
         self.feld.bind("<Down>", lambda _: self.oeffnen())
         self.winfo_toplevel().bind("<Button-1>", self.daneben_geklickt, add="+")
 
@@ -28,7 +28,18 @@ class Datumsfeld(ttk.Frame):
     def umschalten(self):
         self.schliessen() if self.offen() else self.oeffnen()
 
+    def sperren(self):
+        for kind in self.winfo_children():
+            kind.state(["disabled"])
+
+    def abbrechen(self, _=None):
+        if self.offen():
+            self.schliessen()
+            return "break"  # sonst schlösse Esc auch das Fenster
+
     def oeffnen(self):
+        if self.feld.instate(["disabled"]):
+            return
         try:
             tag = kern.datum(self.variable.get())
         except kern.Fehler:

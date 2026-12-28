@@ -8,7 +8,7 @@ import facturx
 from saxonche import PySaxonProcessor
 
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
-                  datum, pruefe, telefon)
+                  datum, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf
 
 NS = {
@@ -229,6 +229,8 @@ def festschreiben(speicher, rid):
         raise Fehler("Die Rechnung ist bereits festgeschrieben.")
     firma, vorlage = speicher.absender_und_vorlage(r)
     kunde = speicher.kunde(r["kunde_id"])
+    if r.get("storno_zu"):
+        pruefe_storno(r, speicher.rechnungen())
     if not r.get("storno_zu"):  # ein Storno behält den Steuerfall des Originals
         r["kleinunternehmer"] = firma.get("kleinunternehmer", False)
     r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year)

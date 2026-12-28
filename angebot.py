@@ -72,6 +72,11 @@ def rechnung_aus(angebot):
     return r
 
 
+def aktionen(angebot):
+    """Was mit diesem Angebot gerade möglich ist."""
+    return {"oeffnen", "duplizieren"} | ({"umwandeln", "pdf"} if angebot["nummer"] else {"loeschen"})
+
+
 def status(angebot, rechnungen, heute=None):
     if not angebot["nummer"]:
         return "Entwurf"

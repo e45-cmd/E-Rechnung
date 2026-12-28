@@ -44,6 +44,11 @@ def speicherort_reiter(app, eltern):
     def anzeigen(ordner, rechnungen):
         db.set(str(Path(ordner).resolve()))
         archiv.set(str(Path(rechnungen).resolve()))
+        jetzt = Path(db.get()), Path(archiv.get())
+        unveraendert = jetzt == (app.speicher.ordner.resolve(), app.speicher.archiv.resolve())
+        standard = jetzt == (kern.DATEN.resolve(), (kern.DATEN / "archiv").resolve())
+        for knopf, aus in zip(leiste.winfo_children(), (unveraendert, standard, unveraendert)):
+            knopf.state(["disabled" if aus else "!disabled"])
 
     def db_waehlen():
         neu = filedialog.askdirectory(title="Ordner für die Datenbank", initialdir=db.get())
@@ -83,8 +88,12 @@ def speicherort_reiter(app, eltern):
             row=2 * zeile + 1, column=0, sticky="we", pady=(2, 12))
         ttk.Button(eltern, text="Ändern…", command=befehl).grid(
             row=2 * zeile + 1, column=1, padx=(8, 0), pady=(2, 12))
-    knoepfe(eltern, ("Übernehmen", uebernehmen),
-            ("Standard vorschlagen", lambda: anzeigen(kern.DATEN, kern.DATEN / "archiv")),
-            ("Verwerfen", lambda: anzeigen(app.speicher.ordner, app.speicher.archiv))
-            ).grid(row=4, column=0, sticky="w")
-    anzeigen(app.speicher.ordner, app.speicher.archiv)
+    def aktuell():
+        anzeigen(app.speicher.ordner, app.speicher.archiv)
+
+    leiste = knoepfe(eltern, ("Übernehmen", uebernehmen),
+                     ("Standard vorschlagen", lambda: anzeigen(kern.DATEN, kern.DATEN / "archiv")),
+                     ("Verwerfen", aktuell))
+    leiste.grid(row=4, column=0, sticky="w")
+    aktuell()
+    return aktuell

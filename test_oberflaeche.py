@@ -19,6 +19,7 @@ from pypdf import PdfReader
 import app
 import fensterlage
 import kern
+import vorlagen
 
 
 def position(text):
@@ -81,6 +82,15 @@ class Oberflaeche(unittest.TestCase):
     def knopf(d, name):
         leiste = d.nur_mit_auswahl[0].master
         return next(k for k in leiste.winfo_children() if k.cget("text") == name)
+
+    @classmethod
+    def knopf_im(cls, fenster, name):
+        """Irgendwo im Fenster, auch in Unterrahmen."""
+        def alle(w):
+            for kind in w.winfo_children():
+                yield kind
+                yield from alle(kind)
+        return next(w for w in alle(fenster) if w.winfo_class() == "TButton" and w.cget("text") == name)
 
     def waehle(self, d, zeile):
         d.tab.selection_set(str(zeile))
@@ -234,10 +244,11 @@ class Oberflaeche(unittest.TestCase):
             return menue, [menue.entrycget(i, "label") for i in range(menue.index("end") + 1)]
 
         menue, namen = eintraege(self.app.ktab)
-        self.assertEqual(namen, ["Bearbeiten", "Löschen", "Neue Rechnung"])
+        self.assertEqual(namen, ["Bearbeiten", "Löschen", "Neue Rechnung", "Neues Angebot"])
         self.assertEqual(eintraege(self.app.atab)[1], ["Bearbeiten", "Löschen"])
         self.assertEqual(eintraege(self.app.vtab)[1], ["Bearbeiten", "Duplizieren", "Löschen"])
         self.app.ktab.selection_set(self.app.ktab.get_children()[0])
+        self.lauf()
         menue.invoke("Löschen")  # die Rückfrage wird mit Nein beantwortet
         self.assertEqual((len(self.fragen), len(self.sp.kunden())), (1, 3))
 
@@ -315,6 +326,57 @@ class Oberflaeche(unittest.TestCase):
         d = vorlagen.VorlageDialog(self.app, {**copy.deepcopy(kern.VORLAGE_STANDARD), "name": "Neu", **werte})
         self.lauf(1.2)
         return d
+
+    def test_knoepfe_folgen_dem_status_und_auswahl_bleibt(self):
+        def an(text):
+            return not self.knopf_im(self.app, text).instate(["disabled"])
+
+        def neuer_entwurf():
+            r = kern.neue_rechnung(self.sp.kunden()[0]["id"])
+            r["positionen"] = [position("Arbeit")]
+            return self.sp.rechnung_speichern(r)
+
+        for text in ("Öffnen", "Festschreiben", "Stornieren", "Zahlung zurücknehmen"):
+            self.assertFalse(an(text), text)
+        rid = neuer_entwurf()
+        self.app.laden()
+        self.app.rtab.selection_set(str(rid))
+        self.lauf()
+        self.assertTrue(an("Festschreiben") and an("Entwurf löschen"))
+        for text in ("Stornieren", "Als bezahlt markieren…", "Archivordner öffnen"):
+            self.assertFalse(an(text), text)
+        self.app.laden()
+        self.assertEqual(self.app.rtab.selection(), (str(rid),))
+
+    def test_schliessen_fragt_nur_bei_ungespeicherten_eingaben(self):
+        d = app.KundeDialog(self.app, {})
+        self.lauf()
+        d.schliessen()
+        self.assertFalse(d.winfo_exists())
+        self.assertEqual(self.fragen, [])
+        d = app.KundeDialog(self.app, {})
+        d.v["name"].set("Neu")
+        d.schliessen()  # die Rückfrage wird mit Nein beantwortet
+        self.assertTrue(d.winfo_exists())
+        self.assertEqual(len(self.fragen), 1)
+        d.destroy()
+        for dialog in (self.entwurf(["Arbeit"]), vorlagen.VorlageDialog(self.app, self.sp.vorlage())):
+            self.lauf(0.6)
+            dialog.schliessen()
+            self.assertFalse(dialog.winfo_exists(), dialog)
+        self.assertEqual(len(self.fragen), 1)
+
+    def test_stornoentwurf_ist_gesperrt(self):
+        r = kern.neue_rechnung(self.sp.kunden()[0]["id"])
+        r["positionen"] = [position("Arbeit")]
+        r["storno_zu"] = {"nummer": "RE-2026-0001", "datum": r["datum"], "firma": None, "vorlage": None}
+        r["kleinunternehmer"] = False
+        d = app.RechnungDialog(self.app, r)
+        self.lauf()
+        self.assertEqual(d.title(), "Stornoentwurf")
+        self.assertTrue(d.kunde.feld.instate(["disabled"]))
+        self.assertFalse(self.knopf_im(d, "Als neue Position").winfo_ismapped())
+        d.destroy()
 
     def test_update_im_hintergrund_startet_neu_nur_bei_erfolg(self):
         import info

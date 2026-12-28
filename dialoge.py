@@ -1,6 +1,6 @@
 """Gemeinsame Bausteine der Oberfläche."""
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import fensterlage
 
@@ -23,10 +23,14 @@ def knoepfe(eltern, *eintraege):
 
 
 def kontextmenue(tab, *eintraege):
-    """Rechtsklick auf eine Zeile wählt sie aus und öffnet das Menü. eintraege: (Text, Befehl)"""
+    """Rechtsklick auf eine Zeile wählt sie aus und öffnet das Menü. eintraege: (Text, Befehl),
+    None ergibt eine Trennlinie."""
     menue = tk.Menu(tab, tearoff=False)
-    for text, befehl in eintraege:
-        menue.add_command(label=text, command=befehl)
+    for eintrag in eintraege:
+        if eintrag is None:
+            menue.add_separator()
+        else:
+            menue.add_command(label=eintrag[0], command=eintrag[1])
 
     def zeigen(ereignis):
         zeile = tab.identify_row(ereignis.y)
@@ -37,6 +41,35 @@ def kontextmenue(tab, *eintraege):
 
     tab.bind("<Button-3>", zeigen)
     return menue
+
+
+def nach_auswahl(tab, knoepfe, menue, erlaubt):
+    """Graut Knöpfe und Menüeinträge aus, die gerade nicht passen. knoepfe: Liste von Buttons,
+    erlaubt() liefert die Beschriftungen, die anklickbar sind. Liefert die Funktion zum Auffrischen."""
+    def pruefen(_=None):
+        an = erlaubt()
+        for knopf in knoepfe:
+            knopf.state(["!disabled" if knopf.cget("text") in an else "disabled"])
+        for i in range(menue.index("end") + 1):
+            if menue.type(i) == "command":
+                menue.entryconfig(i, state="normal" if menue.entrycget(i, "label") in an else "disabled")
+
+    tab.bind("<<TreeviewSelect>>", pruefen, add="+")
+    menue.config(postcommand=pruefen)
+    pruefen()
+    return pruefen
+
+
+def mit_auswahl(tab, knoepfe, menue):
+    """Für Listen, deren Aktionen nur eine gewählte Zeile brauchen (alles außer „Neu …“)."""
+    return nach_auswahl(tab, knoepfe, menue, lambda: {
+        menue.entrycget(i, "label") for i in range(menue.index("end") + 1)
+        if menue.type(i) == "command"} if tab.selection() else set())
+
+
+def doppelklick(tab, befehl):
+    """Nur auf einer Zeile, nicht auf der Überschrift oder der leeren Fläche."""
+    tab.bind("<Double-1>", lambda e: befehl() if tab.identify_row(e.y) else None)
 
 
 def formular(eltern, felder, werte):
@@ -85,6 +118,23 @@ class Dialog(tk.Toplevel):
         self.rahmen = ttk.Frame(self, padding=14)
         self.rahmen.pack(fill="both", expand=True)
         self.after(50, self.grab_set)
+        self.gemerkter_stand = None
+        self.protocol("WM_DELETE_WINDOW", self.schliessen)
+        self.bind("<Escape>", lambda _: self.schliessen())
+
+    def stand(self):
+        """Die Eingaben, deren Verlust beim Schließen eine Rückfrage wert ist."""
+        return None
+
+    def stand_merken(self):
+        self.gemerkter_stand = self.stand()
+
+    def schliessen(self):
+        if self.stand() != self.gemerkter_stand and not messagebox.askyesno(
+                "Änderungen verwerfen?", "Die Änderungen sind nicht gespeichert. Trotzdem schließen?",
+                parent=self, icon="warning", default="no"):
+            return
+        self.destroy()
 
     def report_callback_exception(self, *args):
         self.app.report_callback_exception(*args)

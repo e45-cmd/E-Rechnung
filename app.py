@@ -16,7 +16,8 @@ from angebotsreiter import angebote_reiter
 from artikel import artikel_reiter
 import fensterlage
 from datumsfeld import Datumsfeld
-from dialoge import Dialog, Textfeld, formular, knoepfe, kontextmenue, tabelle
+from dialoge import (Dialog, Textfeld, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl,
+                     nach_auswahl, tabelle)
 from einstellungsreiter import einstellungen_reiter
 from info import info_reiter
 from auswahlfeld import Auswahlfeld
@@ -39,6 +40,10 @@ class KundeDialog(Dialog):
         self.land.grid(row=zeile, column=1, sticky="w", pady=2)
         ttk.Button(self.rahmen, text="Speichern", command=self.speichern).grid(
             row=zeile + 1, column=1, sticky="e", pady=(10, 0))
+        self.stand_merken()
+
+    def stand(self):
+        return [v.get() for v in self.v.values()], self.land.get()
 
     def speichern(self):
         k = {s: v.get().strip() for s, v in self.v.items()}
@@ -65,7 +70,9 @@ def artikel_beschriftung(a):
 class RechnungDialog(Dialog):
     def __init__(self, app, rechnung):
         self.angebot = rechnung.get("art") == "angebot"
-        super().__init__(app, "Angebotsentwurf" if self.angebot else "Rechnungsentwurf")
+        storno = rechnung.get("storno_zu")  # Kunde und Positionen stehen dann fest
+        super().__init__(app, "Angebotsentwurf" if self.angebot else
+                         "Stornoentwurf" if storno else "Rechnungsentwurf")
         self.r = rechnung
         self.geladen = None  # die Position, deren Werte gerade in den Eingabefeldern stehen
         self.gezogen = None  # Zeile, die gerade mit der Maus verschoben wird
@@ -102,8 +109,10 @@ class RechnungDialog(Dialog):
                                   (2, 2, "faellig", "Fällig am"))
         for zeile, spalte, s, titel in datumsfelder:
             ttk.Label(kopf, text=titel).grid(row=zeile, column=spalte, sticky="w", padx=(0, 6))
-            Datumsfeld(kopf, self, self.v[s]).grid(row=zeile, column=spalte + 1, sticky="w",
-                                                   padx=(0, 16), pady=2)
+            feld = Datumsfeld(kopf, self, self.v[s])
+            feld.grid(row=zeile, column=spalte + 1, sticky="w", padx=(0, 16), pady=2)
+            if storno and s == "leistungsdatum":
+                feld.sperren()
         ziel_titel = ttk.Label(kopf, text="Zahlungsziel")
         ziel_titel.grid(row=2, column=0, sticky="w", padx=(0, 6))
         self.ziel = ttk.Combobox(kopf, state="readonly", width=14, values=[
@@ -120,8 +129,11 @@ class RechnungDialog(Dialog):
 
         ttk.Label(kopf, text="Betreff").grid(row=4, column=0, sticky="w")
         self.betreff = tk.StringVar(self, value=rechnung.get("betreff", ""))
-        ttk.Entry(kopf, textvariable=self.betreff, width=66).grid(row=4, column=1, columnspan=5,
-                                                                  sticky="w", pady=2)
+        betreff = ttk.Entry(kopf, textvariable=self.betreff, width=66)
+        betreff.grid(row=4, column=1, columnspan=5, sticky="w", pady=2)
+        if storno:
+            self.kunde.sperren()
+            betreff.state(["disabled"])
         ttk.Label(f, text="Anrede und Freitext vor den Positionen (leer = Einleitung der Vorlage)").pack(
             anchor="w", pady=(8, 0))
         self.freitext = tk.Text(f, height=6 if self.winfo_screenheight() >= 900 else 3, width=70, font=("Segoe UI", 9), wrap="word", undo=True)
@@ -135,11 +147,12 @@ class RechnungDialog(Dialog):
                                ("Preis netto", 90, "e"), ("USt %", 60, "e")], 5)
         self.tab.pack(fill="both", expand=True, pady=(10, 6))
         self.tab.bind("<<TreeviewSelect>>", self.auswahl)
-        self.tab.bind("<ButtonPress-1>", self.ziehen_beginnen)
-        self.tab.bind("<B1-Motion>", self.ziehen)
-        self.tab.bind("<ButtonRelease-1>", self.ziehen_beenden)
-        kontextmenue(self.tab, ("Nach oben", lambda: self.schieben(-1)),
-                     ("Nach unten", lambda: self.schieben(1)), ("Entfernen", self.entfernen))
+        if not storno:
+            self.tab.bind("<ButtonPress-1>", self.ziehen_beginnen)
+            self.tab.bind("<B1-Motion>", self.ziehen)
+            self.tab.bind("<ButtonRelease-1>", self.ziehen_beenden)
+            kontextmenue(self.tab, ("Nach oben", lambda: self.schieben(-1)),
+                         ("Nach unten", lambda: self.schieben(1)), ("Entfernen", self.entfernen))
 
         wahl = ttk.Frame(unten)
         wahl.pack(fill="x", pady=(0, 6))
@@ -170,6 +183,11 @@ class RechnungDialog(Dialog):
         leiste.pack(anchor="w", pady=6)
         k = leiste.winfo_children()
         self.nur_mit_auswahl = [k[0], *k[2:]]  # ohne gewählte Position ausgegraut
+        if storno:
+            for bereich in (wahl, ein, leiste):
+                bereich.pack_forget()
+            ttk.Label(unten, foreground="gray", text=f"Kunde und Positionen stammen aus {storno['nummer']} "
+                      "und lassen sich nicht ändern.").pack(anchor="w", pady=(0, 6))
 
         ttk.Label(unten, text="Hinweistext am Ende").pack(anchor="w")
         self.notiz = tk.Text(unten, height=2, width=70, font=("Segoe UI", 9))
@@ -192,6 +210,12 @@ class RechnungDialog(Dialog):
         self.zeigen()
         if not self.lage_gemerkt:  # eine selbst gewählte Position bleibt unangetastet
             self.ins_bild_ruecken()
+        self.stand_merken()
+
+    def stand(self):
+        offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))
+        return (self.kunde.text.get(), self.vorlage.get(), [v.get() for v in self.v.values()],
+                self.texte(), [dict(p) for p in self.r["positionen"]], offen)
 
     def ins_bild_ruecken(self):
         """Beim ersten Öffnen nicht über den rechten oder unteren Bildschirmrand ragen."""
@@ -364,6 +388,7 @@ class RechnungDialog(Dialog):
         self.r.update(self.texte())
         sp = self.app.speicher
         self.r["id"] = (sp.angebot_speichern if self.angebot else sp.rechnung_speichern)(self.r)
+        self.stand_merken()
         self.app.laden()
         if schliessen:
             self.destroy()
@@ -382,17 +407,34 @@ class ZahlungDialog(Dialog):
                 app.speicher.rechnungen()):
             raise kern.Fehler("Nur festgeschriebene, nicht stornierte Rechnungen können bezahlt werden.")
         super().__init__(app, "Zahlung")
-        self.rid = rid
+        self.rid, self.rechnungsdatum = rid, r["datum"]
         self.datum = tk.StringVar(self, value=bisher or kern.neue_rechnung()["datum"])
         ttk.Label(self.rahmen, text=f"{r['nummer']} bezahlt am").grid(row=0, column=0, padx=(0, 8))
         Datumsfeld(self.rahmen, self, self.datum).grid(row=0, column=1)
         ttk.Button(self.rahmen, text="Speichern", command=self.speichern).grid(
             row=1, column=1, sticky="e", pady=(10, 0))
+        self.stand_merken()
+
+    def stand(self):
+        return self.datum.get()
 
     def speichern(self):
-        self.app.speicher.zahlung_speichern(self.rid, self.datum.get().strip())
+        tag = self.datum.get().strip()
+        if kern.datum(tag) < kern.datum(self.rechnungsdatum) and not messagebox.askyesno(
+                "Zahlung vor der Rechnung", f"{tag} liegt vor dem Rechnungsdatum "
+                f"{self.rechnungsdatum}. Trotzdem speichern?", parent=self):
+            return
+        self.app.speicher.zahlung_speichern(self.rid, tag)
         self.destroy()
         self.app.laden()
+
+
+# Beschriftung von Knopf bzw. Menüeintrag -> Aktion aus kern.rechnung_aktionen
+RECHNUNG_AKTIONEN = {
+    "Öffnen": "oeffnen", "Entwurf löschen": "loeschen", "Festschreiben": "festschreiben",
+    "Stornieren": "stornieren", "Duplizieren": "duplizieren", "Als bezahlt markieren…": "bezahlt",
+    "Zahlung zurücknehmen": "zuruecknehmen", "ZUGFeRD-PDF speichern…": "export",
+    "XRechnung speichern…": "export", "Archivordner öffnen": "ordner"}
 
 
 class App(tk.Tk):
@@ -403,6 +445,7 @@ class App(tk.Tk):
         fensterlage.merken(self, "Hauptfenster", (max((self.winfo_screenwidth() - 860) // 2, 0),
                                                   max((self.winfo_screenheight() - 600) // 3, 0)))
         self.speicher = beim_start_oeffnen(self)
+        self.pruefer = []  # schalten die Knöpfe passend zur Auswahl
         buch = ttk.Notebook(self)
         buch.pack(fill="both", expand=True)
         r, an, k, ar, vl, f, pr, so, ei, i = (ttk.Frame(buch, padding=12) for _ in range(10))
@@ -419,43 +462,56 @@ class App(tk.Tk):
         self.vtab = vorlagen_reiter(self, vl)
         self.atab = artikel_reiter(self, ar)
         pruef_reiter(self, pr)
-        speicherort_reiter(self, so)
+        self.speicherorte_zeigen = speicherort_reiter(self, so)
         info_reiter(self, i)
         self.einstellungen_laden = einstellungen_reiter(self, ei)
         self.angebote_laden = angebote_reiter(self, an, RechnungDialog)
 
-        knoepfe(r, ("Neue Rechnung", self.neu), ("Entwurf öffnen", self.oeffnen),
-                ("Entwurf löschen", self.loeschen), ("Festschreiben", self.abschliessen),
-                ("Stornieren", self.storno), ("Duplizieren", self.duplizieren)).pack(anchor="w")
+        oben = knoepfe(r, ("Neue Rechnung", self.neu), ("Öffnen", self.oeffnen),
+                       ("Entwurf löschen", self.loeschen), ("Festschreiben", self.abschliessen),
+                       ("Stornieren", self.storno), ("Duplizieren", self.duplizieren))
+        oben.pack(anchor="w")
         # erscheint nur, wenn eine Sicherung fällig ist; bewusst ohne Meldungsfenster
         self.sicherungshinweis = ttk.Label(r, foreground="#a04000")
         self.rtab = tabelle(r, [("Nummer", 120, "w"), ("Datum", 90, "w"), ("Kunde", 340, "w"),
                                 ("Betrag", 110, "e"), ("Status", 150, "w")])
         self.rtab.tag_configure("überfällig", foreground="#b00020")
-        kontextmenue(self.rtab, ("Öffnen", self.oeffnen), ("Duplizieren", self.duplizieren),
-                     ("Als bezahlt markieren…", self.bezahlt),
-                     ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen))
+        rmenue = kontextmenue(
+            self.rtab, ("Öffnen", self.oeffnen), ("Duplizieren", self.duplizieren),
+            ("Festschreiben", self.abschliessen), ("Entwurf löschen", self.loeschen),
+            ("Stornieren", self.storno), None, ("Als bezahlt markieren…", self.bezahlt),
+            ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen), None,
+            ("ZUGFeRD-PDF speichern…", lambda: self.export("_ZUGFeRD.pdf")),
+            ("XRechnung speichern…", lambda: self.export("_XRechnung.xml")),
+            ("Archivordner öffnen", self.ordner))
         self.rtab.pack(fill="both", expand=True, pady=8)
-        self.rtab.bind("<Double-1>", lambda _: self.oeffnen())
+        doppelklick(self.rtab, self.oeffnen)
         zahlung = ttk.Frame(r)
         zahlung.pack(fill="x", pady=(0, 8))
-        knoepfe(zahlung, ("Als bezahlt markieren…", self.bezahlt),
-                ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen)).pack(side="left")
+        zahlknoepfe = knoepfe(zahlung, ("Als bezahlt markieren…", self.bezahlt),
+                              ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen))
+        zahlknoepfe.pack(side="left")
         self.offen = ttk.Label(zahlung, font=("Segoe UI", 10, "bold"))
         self.offen.pack(side="right")
-        knoepfe(r, ("ZUGFeRD-PDF speichern…", lambda: self.export("_ZUGFeRD.pdf")),
-                ("XRechnung speichern…", lambda: self.export("_XRechnung.xml")),
-                ("Archivordner öffnen", self.ordner),
-                ("Datenordner öffnen", lambda: os.startfile(self.speicher.ordner))).pack(anchor="w")
+        unten = knoepfe(r, ("ZUGFeRD-PDF speichern…", lambda: self.export("_ZUGFeRD.pdf")),
+                        ("XRechnung speichern…", lambda: self.export("_XRechnung.xml")),
+                        ("Archivordner öffnen", self.ordner),
+                        ("Datenordner öffnen", lambda: os.startfile(self.speicher.ordner)))
+        unten.pack(anchor="w")
+        self.pruefer.append(nach_auswahl(
+            self.rtab, [b for leiste in (oben, zahlknoepfe, unten) for b in leiste.winfo_children()
+                        if b.cget("text") in RECHNUNG_AKTIONEN], rmenue, self.rechnung_erlaubt))
 
-        knoepfe(k, ("Neuer Kunde", lambda: KundeDialog(self, {})),
-                ("Bearbeiten", self.kunde_bearbeiten),
-                ("Löschen", self.kunde_loeschen)).pack(anchor="w")
+        kleiste = knoepfe(k, ("Neuer Kunde", lambda: KundeDialog(self, {})),
+                          ("Bearbeiten", self.kunde_bearbeiten), ("Löschen", self.kunde_loeschen))
+        kleiste.pack(anchor="w")
         self.ktab = tabelle(k, [("Name", 280, "w"), ("Ort", 180, "w"), ("E-Mail", 300, "w")])
         self.ktab.pack(fill="both", expand=True, pady=8)
-        self.ktab.bind("<Double-1>", lambda _: self.kunde_bearbeiten())
-        kontextmenue(self.ktab, ("Bearbeiten", self.kunde_bearbeiten), ("Löschen", self.kunde_loeschen),
-                     ("Neue Rechnung", self.rechnung_fuer_kunde))
+        doppelklick(self.ktab, self.kunde_bearbeiten)
+        kmenue = kontextmenue(self.ktab, ("Bearbeiten", self.kunde_bearbeiten),
+                              ("Löschen", self.kunde_loeschen), ("Neue Rechnung", self.rechnung_fuer_kunde),
+                              ("Neues Angebot", self.angebot_fuer_kunde))
+        self.pruefer.append(mit_auswahl(self.ktab, kleiste.winfo_children()[1:], kmenue))
 
         firma = self.speicher.firma()
         self.fv = formular(f, kern.FIRMA_FELDER, firma)
@@ -473,7 +529,9 @@ class App(tk.Tk):
         logo.grid(row=0, column=2, rowspan=8, sticky="nw", padx=(20, 0))
         self.logobild = ttk.Label(logo, anchor="center")
         self.logobild.pack(pady=(0, 6))
-        knoepfe(logo, ("Logo wählen…", self.logo_waehlen), ("Entfernen", self.logo_setzen)).pack()
+        lleiste = knoepfe(logo, ("Logo wählen…", self.logo_waehlen), ("Entfernen", self.logo_setzen))
+        lleiste.pack()
+        self.logo_weg_knopf = lleiste.winfo_children()[1]
         self.logo_setzen(firma.get("logo", ""), firma.get("logo_name", ""))
         self.laden()
 
@@ -484,6 +542,8 @@ class App(tk.Tk):
             messagebox.showerror("Unerwarteter Fehler", f"{typ.__name__}: {fehler}")
 
     def laden(self):
+        tabellen = (self.rtab, self.ktab, self.atab, self.vtab, self.angebote_laden.tabelle)
+        auswahl = [(t, t.selection()) for t in tabellen]
         self.einstellungen_laden()
         text = sicherung.hinweis(self.speicher)
         if text:
@@ -525,6 +585,18 @@ class App(tk.Tk):
         self.offen["text"] = f"Offen: {kern.euro(offen)}" if offen else ""
         if ueberfaellig:
             self.offen["text"] += f", davon überfällig: {kern.euro(ueberfaellig)}"
+        for tab, zeilen in auswahl:  # die Auswahl überlebt das Neubefüllen
+            tab.selection_set([z for z in zeilen if tab.exists(z)])
+        for pruefen in self.pruefer:
+            pruefen()
+
+    def rechnung_erlaubt(self):
+        a = self.rtab.selection()
+        if not a:
+            return set()
+        r = self.speicher.rechnung(int(a[0]))
+        aktionen = kern.rechnung_aktionen(r, self.speicher.rechnungen(), r["id"] in self.speicher.zahlungen())
+        return {text for text, aktion in RECHNUNG_AKTIONEN.items() if aktion in aktionen}
 
     def gewaehlt(self):
         a = self.rtab.selection()
@@ -541,6 +613,11 @@ class App(tk.Tk):
         a = self.ktab.selection()
         if a:
             RechnungDialog(self, kern.neue_rechnung(int(a[0])))
+
+    def angebot_fuer_kunde(self):
+        a = self.ktab.selection()
+        if a:
+            RechnungDialog(self, kern.neues_angebot(int(a[0])))
 
     def oeffnen(self):
         r = self.gewaehlt()
@@ -615,6 +692,10 @@ class App(tk.Tk):
         if any((x.get("storno_zu") or {}).get("nummer") == r["nummer"]
                for x in self.speicher.rechnungen()):
             raise kern.Fehler("Zu dieser Rechnung gibt es bereits ein Storno.")
+        if r["id"] in self.speicher.zahlungen() and not messagebox.askyesno(
+                "Bezahlte Rechnung stornieren", f"{r['nummer']} ist als bezahlt vermerkt. Den Betrag musst "
+                "du gegebenenfalls erstatten.\n\nStorno-Entwurf anlegen?"):
+            return
         sid = self.speicher.rechnung_speichern(kern.storno_entwurf(r))
         self.laden()
         self.rtab.selection_set(str(sid))
@@ -642,6 +723,9 @@ class App(tk.Tk):
     def speicher_wechseln(self, speicher):
         self.speicher.db.close()
         self.speicher = speicher
+        for tab in (self.rtab, self.ktab, self.atab, self.vtab, self.angebote_laden.tabelle):
+            tab.selection_set([])  # die Nummern gehören zur alten Datenbank
+        self.speicherorte_zeigen()
         firma = speicher.firma()
         for schluessel, v in self.fv.items():
             v.set(firma.get(schluessel, ""))
@@ -659,6 +743,7 @@ class App(tk.Tk):
             self.logobild.config(image=self.vorschaubild, text="")
         else:
             self.logobild.config(image="", text="kein Logo")
+        self.logo_weg_knopf.state(["!disabled" if logo else "disabled"])
 
     def logo_waehlen(self):
         pfad = filedialog.askopenfilename(filetypes=[("Bilder", "*.png *.jpg *.jpeg *.gif *.bmp")])
