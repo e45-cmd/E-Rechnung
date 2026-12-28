@@ -2,8 +2,10 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
-## 1.0.2 – noch nicht veröffentlicht
+## 1.0.2 – 28.12.2026
 
+- **Wechsel von einer früheren Version einmal von Hand:** `E-Rechnung.zip` laden, vor dem
+  Entpacken in den Eigenschaften „Zulassen“ anhaken, dann `start.bat` starten
 - Es gibt keine `.exe` mehr: Das Programm startet mit `start.bat`. „Nach Updates suchen“ lädt die
   neue Version weiterhin aus den GitHub-Releases und installiert sie
 - Daten liegen unter `%APPDATA%\E-Rechnung`, außer im Programmordner gibt es schon `daten`
