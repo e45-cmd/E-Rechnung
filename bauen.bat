@@ -11,7 +11,7 @@ copy "%QUELLE%lizenzen\*" "%BAU%\lizenzen" >nul
 copy "%QUELLE%*.py" "%BAU%" >nul
 copy "%QUELLE%e-rechnung.spec" "%BAU%" >nul
 copy "%QUELLE%requirements*.txt" "%BAU%" >nul
-copy "%QUELLE%regeln\*" "%BAU%\regeln" >nul
+xcopy /e /q /y "%QUELLE%regeln" "%BAU%\regeln" >nul || exit /b 1
 python -m venv "%BAU%\v" || exit /b 1
 "%BAU%\v\Scripts\python.exe" -m pip install -q -r "%BAU%\requirements.txt" -r "%BAU%\requirements-bau.txt" || exit /b 1
 pushd "%BAU%"
