@@ -66,6 +66,7 @@ shutil.copyfile(tk, ZIEL / "TclTk-license.terms.txt")
 |---|---|---|
 {chr(10).join(tabelle)}
 | XRechnung-Schematron (KoSIT) | 2.6.0 | Apache-2.0 |
+| Factur-X-Schema und -Schematron (FeRD/FNFE-MPE, `regeln/factur-x-1.10/`), unverändert | 1.10.0 | Apache-2.0 |
 | EN-16931-Regeln für UBL (CEN, `regeln/EN16931-UBL.xsl`), unverändert | 1.3.17 | EUPL-1.2 |
 | Python | {sys.version.split()[0]} | PSF-2.0 (inkl. Hinweise zu OpenSSL u. a.) |
 | Tcl/Tk | 9.0 | Tcl/Tk-Lizenz |

@@ -9,7 +9,7 @@ from fpdf.enums import TableBordersLayout
 from fpdf.fonts import FontFace
 from PIL import Image
 
-from kern import KU_HINWEIS, LAENDER, RC_HINWEIS, Fehler, berechne, euro
+from kern import KU_HINWEIS, LAENDER, RC_HINWEIS, Fehler, berechne, euro, telefon
 
 SCHRIFTEN = {"Arial": ("arial.ttf", "arialbd.ttf"), "Calibri": ("calibri.ttf", "calibrib.ttf"),
              "Segoe UI": ("segoeui.ttf", "segoeuib.ttf"), "Verdana": ("verdana.ttf", "verdanab.ttf"),
@@ -42,7 +42,28 @@ def fusszeile_automatisch(firma):
             "\n".join([*erreichbar, firma.get("email", "")]), bank]
 
 
+def platzhalter(text, rechnung, kunde, betrag):
+    """Setzt {nummer}, {betrag} usw. ein – im PDF und im XML gleich."""
+    for k, wert in (("{nummer}", rechnung["nummer"]), ("{datum}", rechnung["datum"]),
+                    ("{faellig}", rechnung["faellig"]), ("{betrag}", betrag),
+                    ("{kunde}", kunde["name"])):
+        text = text.replace(k, wert)
+    return text.strip()
+
+
 class _PDF(FPDF):
+    def __init__(self, *args, **kwargs):
+        self.gedruckt = []  # alle gesetzten Texte, siehe _ergaenzen
+        super().__init__(*args, **kwargs)
+
+    def cell(self, *args, **kwargs):
+        self.gedruckt.append(str(kwargs.get("text", args[2] if len(args) > 2 else "")))
+        return super().cell(*args, **kwargs)
+
+    def multi_cell(self, *args, **kwargs):
+        self.gedruckt.append(str(kwargs.get("text", args[2] if len(args) > 2 else "")))
+        return super().multi_cell(*args, **kwargs)
+
     def footer(self):
         self.set_font("Text", "", 8)
         self.set_text_color(90)
@@ -88,11 +109,7 @@ def baue_pdf(rechnung, firma, kunde, v, info=None):
              else v["titel"].strip() or "Rechnung")
 
     def ersetze(text):
-        for k, wert in (("{nummer}", rechnung["nummer"]), ("{datum}", rechnung["datum"]),
-                        ("{faellig}", rechnung["faellig"]), ("{betrag}", betrag),
-                        ("{kunde}", kunde["name"])):
-            text = text.replace(k, wert)
-        return text.strip()
+        return platzhalter(text, rechnung, kunde, betrag)
 
     klassisch = v.get("stil") == "klassisch"
     # Fußzeile: Höhe vorab bestimmen, damit nichts überlappt
@@ -135,7 +152,45 @@ def baue_pdf(rechnung, firma, kunde, v, info=None):
             text(einleitung)
             pdf.ln(5)
         _schluss(pdf, text, rechnung, firma, v, s, ersetze)
+    if not angebot:
+        _ergaenzen(pdf, text, rechnung, firma, kunde, gr)
     return bytes(pdf.output())
+
+
+def _ergaenzen(pdf, text, rechnung, firma, kunde, gr):
+    """Alles, was im XML steht, muss auch im PDF lesbar sein. Was Vorlage, eigene Fußzeile
+    oder gelöschte Texte weglassen, steht deshalb am Ende der Rechnung."""
+    def dicht(wert):
+        return "".join(str(wert).split()).casefold()
+
+    gedruckt = "\0".join(dicht(t) for t in [*pdf.gedruckt, *pdf.spalten])
+
+    def fehlt(*werte):
+        return any(dicht(w) not in gedruckt for w in werte)
+
+    def angaben(*paare):
+        return " · ".join(f"{name}: {wert}" for name, wert in paare if wert and fehlt(wert))
+
+    def wert(daten, feld):  # die Vorschau eines Entwurfs kennt noch nicht alle Angaben
+        return daten.get(feld, "").strip()
+
+    zeilen = []
+    name, strasse = wert(firma, "name"), wert(firma, "strasse")
+    ort = f"{wert(firma, 'plz')} {wert(firma, 'ort')}".strip()
+    if fehlt(name, strasse, ort):
+        zeilen.append(f"Rechnungssteller: {name}, {strasse}, {ort}")
+    zeilen.append(angaben(("Ansprechperson", wert(firma, "kontakt")), ("Telefon", telefon(firma)),
+                          ("E-Mail", wert(firma, "email"))))
+    zeilen.append(angaben(("IBAN", wert(firma, "iban")), ("BIC", wert(firma, "bic")),
+                          ("Kontoinhaber", wert(firma, "kontoinhaber"))))
+    zeilen.append(angaben(("Ihre E-Mail", wert(kunde, "email"))))
+    storno = rechnung.get("storno_zu")
+    if storno and fehlt(f"{storno['nummer']} vom {storno['datum']}"):
+        zeilen.append(f"Stornierte Rechnung: {storno['nummer']} vom {storno['datum']}")
+    zeilen = [z for z in zeilen if z]
+    if zeilen:
+        pdf.ln(4)
+        text("\n".join(zeilen), 3.8, groesse=gr - 2)
 
 
 def _logomasse(logo):
@@ -401,12 +456,14 @@ def _schluss(pdf, text, rechnung, firma, v, s, ersetze):
             tab.row([werte[c[0]] for c in spalte])
 
     pdf.ln(4)
-    if pdf.will_page_break(h * (len(s["gruppen"]) + 2) + 4):
+    if pdf.will_page_break(h * (len(s["gruppen"]) + 3) + 4):
         pdf.add_page()
     text(f"Nettobetrag: {euro(s['netto'])}", align="R")
     if not ku:
         for g in s["gruppen"]:
             text(f"USt {g['satz']} % auf {euro(g['basis'])}: {euro(g['steuer'])}", align="R")
+        if len(s["gruppen"]) > 1:
+            text(f"USt gesamt: {euro(s['steuer'])}", align="R")
     text(f"Gesamtbetrag: {betrag}", 7, "B", gr + 2, "R")
     pdf.ln(5)
     if ku:
@@ -481,7 +538,8 @@ def _fluss_klassisch(pdf, text, rechnung, v, s, betreff, einleitung, schlusstext
     mehrere = len(s["gruppen"]) > 1
     for nr, p in enumerate(s["positionen"], 1):
         beschreibung = p["text"]
-        if p["menge_d"] != 1:
+        # „1 Pauschal“ versteht sich von selbst, „1 Stunde“ nicht
+        if p["menge_d"] != 1 or p["einheit"] not in ("Stück", "Pauschal"):
             einzel = (f"{p['preis_d']:f}".replace(".", ",")
                       if -p["preis_d"].as_tuple().exponent > 2 else _kurz(p["preis_d"]))
             menge = f"{p['menge_d']:f}".replace(".", ",")
@@ -499,6 +557,9 @@ def _fluss_klassisch(pdf, text, rechnung, v, s, betreff, einleitung, schlusstext
                   strich=g is s["gruppen"][-1])
     pdf.ln(h)
     zeile("Summe", euro(s["brutto"]).removesuffix(" €"), "B", strich=True)
+    if mehrere and not ku:
+        pdf.ln(h * 0.5)
+        text(f"Enthaltene MwSt. gesamt: {euro(s['steuer'])}", groesse=klein, align="R")
 
     pdf.ln(h * 1.5)
     if ku:

@@ -136,7 +136,7 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
   in der `.exe` benutzen.
 * Dependabot-Warnungen: innerhalb einer Woche ansehen. Festhalten, ob die betroffene Funktion
   benutzt wird. Gibt es eine Korrektur, Version anheben, testen, hochladen.
-* Regelwerke (`regeln/`, XRechnung) werden mindestens halbjährlich auf neue Fassungen geprüft.
+* Regelwerke (`regeln/`: XRechnung und Factur-X) werden mindestens halbjährlich auf neue Fassungen geprüft.
 
 ## 9. Versionen und Releases
 
@@ -159,7 +159,7 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
 
 | Punkt | Warum wichtig |
 |---|---|
-| KoSIT-Validator und veraPDF nach Änderungen an XML, PDF oder Regeln wiederholen (zuletzt 27.12.2026, ohne Befund) | Läuft nicht im Build; braucht Java und beide Werkzeuge |
+| KoSIT-Validator und veraPDF nach Änderungen an XML, PDF oder Regeln wiederholen (zuletzt 28.12.2026, ohne Befund) | Läuft nicht im Build; braucht Java und beide Werkzeuge |
 | Signatur der `.exe` ([SIGNIEREN.md](SIGNIEREN.md)) | Zurückgestellt; ohne sie blockiert Smart App Control |
 | Dependabot: Pillow ≤ 13.0.0, `ImageMath` (mittel), noch ohne Korrektur (27.12.2026) | `ImageMath` wird nicht benutzt; bei neuer Pillow-Version anheben |
 | Selbst-Update mit echter `.exe` erproben (z. B. von 1.0.0 auf 1.0.1) | Automatisch getestet ist nur der Dateitausch |

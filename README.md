@@ -119,9 +119,12 @@ unverändert. Von selbst sucht das Programm nicht nach Updates.
   Leistungen mit Reverse Charge in der EU gedacht, nicht für Warenlieferungen oder Drittländer.
 - Keine Rabatte, Skonto, Abschlagsrechnungen oder Leistungszeiträume.
 - **Nicht GoBD-zertifiziert.** Schreibschutz und Prüfsummen ersetzen kein revisionssicheres Archiv.
-- Geprüft wird gegen XML-Schema, EN-16931-Regeln und KoSIT-Regeln 2.6.0 (XRechnung). Die inhaltliche
+- Das ZUGFeRD-PDF nutzt das Profil EN 16931 (den vollen Umfang der EU-Norm). Andere Profile werden
+  nicht erzeugt, aber von „Prüfen“ gelesen.
+- Geprüft wird gegen XML-Schema und Regeln aus Factur-X 1.10 (ZUGFeRD 2.6.0) sowie die KoSIT-Regeln
+  2.6.0 (XRechnung). Die inhaltliche
   Richtigkeit und bei fremden Dateien das PDF/A-Format werden nicht geprüft.
-- Am 27.12.2026 wurden Testrechnungen mit dem offiziellen KoSIT-Validator und die PDF-Dateien mit
+- Am 28.12.2026 wurden Testrechnungen mit dem offiziellen KoSIT-Validator und die PDF-Dateien mit
   veraPDF (PDF/A-3B) ohne Beanstandung geprüft.
 
 Das Programm ist **keine Steuer- oder Rechtsberatung** und kommt ohne Gewährleistung. Ob deine

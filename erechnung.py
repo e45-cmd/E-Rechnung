@@ -5,11 +5,12 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import facturx
+from lxml import etree
 from saxonche import PySaxonProcessor
 
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
-                  datum, pruefe, pruefe_storno, telefon)
-from pdf import baue_pdf
+                  datum, euro, pruefe, pruefe_storno, telefon)
+from pdf import baue_pdf, platzhalter
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -19,6 +20,9 @@ NS = {
 }
 for _p, _u in NS.items():
     ET.register_namespace(_p, _u)
+
+# Offizielle Prüfdateien von FeRD/FNFE (XSD und Schematron je Profil)
+REGELN = BASIS / "regeln" / "factur-x-1.10"
 
 PROFIL = {
     "zugferd": "urn:cen.eu:en16931:2017",
@@ -66,7 +70,8 @@ def _partei(eltern, name, daten, verkaeufer):
     _e(_e(p, "ram:URIUniversalCommunication"), "ram:URIID", daten["email"].strip(), schemeID="EM")
     if ustid:
         _e(_e(p, "ram:SpecifiedTaxRegistration"), "ram:ID", ustid, schemeID="VA")
-    if verkaeufer and steuernr:
+    # Neben der USt-IdNr. ist die Steuernummer nicht nötig; sie stünde nur im XML
+    if verkaeufer and steuernr and not ustid:
         _e(_e(p, "ram:SpecifiedTaxRegistration"), "ram:ID", steuernr, schemeID="FC")
 
 
@@ -90,8 +95,11 @@ def baue_xml(rechnung, firma, kunde, art):
     _e(doc, "ram:TypeCode", "384" if storno else "380")
     _datum(doc, "ram:IssueDateTime", rechnung["datum"])
     for feld in ("betreff", "freitext", "notiz"):
-        if rechnung.get(feld, "").strip():
-            _e(_e(doc, "ram:IncludedNote"), "ram:Content", rechnung[feld].strip())
+        inhalt = rechnung.get(feld, "").strip()
+        if feld == "freitext":
+            inhalt = platzhalter(inhalt, rechnung, kunde, euro(s["brutto"]))
+        if inhalt:
+            _e(_e(doc, "ram:IncludedNote"), "ram:Content", inhalt)
 
     tx = _e(wurzel, "rsm:SupplyChainTradeTransaction")
     for nr, p in enumerate(s["positionen"], 1):
@@ -185,19 +193,28 @@ def schematron(xml, xsl):
     return meldungen
 
 
+def pruefe_xsd(xml, stufe):
+    """Wirft eine Ausnahme, wenn das CII-XML nicht zum Schema des Profils passt."""
+    schema = etree.XMLSchema(etree.parse(str(next((REGELN / stufe).glob(f"*_{stufe.upper()}.xsd")))))
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    schema.assertValid(etree.fromstring(xml, parser))
+
+
+def schematron_datei(stufe):
+    return next((REGELN / stufe).glob("*.xslt"))
+
+
 def pruefe_xml(xml, art):
     """XSD und EN-16931-Regeln, für XRechnung zusätzlich die KoSIT-Regeln.
     Wirft Fehler bei Verstößen, gibt Hinweise/Warnungen zurück."""
     try:
-        facturx.xml_check_xsd(xml, flavor="factur-x", level="en16931")
+        pruefe_xsd(xml, "en16931")
     except Exception as e:
         raise Fehler(f"XML-Schema verletzt:\n{e}")
-    en16931 = (Path(facturx.__file__).parent / "xsd_and_schematron" / "facturx-en16931"
-               / "FACTUR-X_EN16931.xslt")
     # Die Factur-X-Regeln lassen die XRechnung-Kennung nicht zu: inhaltsgleich mit
     # der EN-16931-Kennung prüfen, die KoSIT-Regeln dann am Original.
     basis_xml = xml.replace(f">{PROFIL['xrechnung']}<".encode(), f">{PROFIL['zugferd']}<".encode())
-    alle = schematron(basis_xml, en16931)
+    alle = schematron(basis_xml, schematron_datei("en16931"))
     if art == "xrechnung":
         alle += schematron(xml, BASIS / "regeln" / "XRechnung-CII.xsl")
     hart = [t for s, t in alle if s.lower() in ("fatal", "error")]
@@ -215,6 +232,8 @@ def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD):
     pdf = facturx.generate_from_binary(
         baue_pdf(rechnung, firma, kunde, vorlage), zf, flavor="factur-x", level="en16931",
         lang="de-DE",
+        # In Deutschland sind XML und PDF zwei Darstellungen derselben Rechnung (BR-HYBRID-11)
+        afrelationship="alternative",
         pdf_metadata={"author": firma["name"], "title": f"Rechnung {rechnung['nummer']}",
                       "subject": "E-Rechnung", "keywords": "ZUGFeRD"})
     nr = rechnung["nummer"]

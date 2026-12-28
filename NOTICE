@@ -6,3 +6,5 @@ regeln/XRechnung-CII.xsl stammt von KoSIT (Apache-2.0, siehe regeln/LICENSE-KoSI
 regeln/XRechnung-UBL.xsl stammt ebenfalls von KoSIT (Apache-2.0).
 regeln/EN16931-UBL.xsl stammt von CEN/TC 434 (https://github.com/ConnectingEurope/eInvoicing-EN16931),
 unverändert, EUPL-1.2 (siehe lizenzen/EUPL-1.2.txt).
+regeln/factur-x-1.10/ enthält die XSD- und Schematron-Dateien aus ZUGFeRD 2.6.0 /
+Factur-X 1.10.0 (FeRD und FNFE-MPE), unverändert, Apache-2.0.

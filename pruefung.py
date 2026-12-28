@@ -1,17 +1,18 @@
 """Prüft beliebige E-Rechnungen (PDF oder XML) gegen Schema und Geschäftsregeln."""
+import io
 from pathlib import Path
 
 import facturx
 from lxml import etree
+from pypdf import PdfReader
 
-from erechnung import NS, PROFIL, schematron
+from erechnung import NS, PROFIL, pruefe_xsd, schematron, schematron_datei
 from kern import BASIS
 
 UBL = "urn:oasis:names:specification:ubl:schema:xsd:"
 UBL_CBC = UBL + "CommonBasicComponents-2"
 MAX_BYTES = 20 * 1024 * 1024
 ANHAENGE = ["factur-x.xml", "xrechnung.xml", "zugferd-invoice.xml", "ZUGFeRD-invoice.xml"]
-REGELN = Path(facturx.__file__).parent / "xsd_and_schematron"
 LEITFADEN = "//rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID"
 
 
@@ -54,7 +55,7 @@ def pruefe_cii(wurzel):
     xsd = "en16931" if stufe == "xrechnung" else stufe
     original = _utf8(wurzel)
     try:
-        facturx.xml_check_xsd(original, flavor="factur-x", level=xsd)
+        pruefe_xsd(original, xsd)
     except Exception as e:
         return _ergebnis("fehler", art, [f"XML-Schema verletzt: {e}"])
 
@@ -65,17 +66,7 @@ def pruefe_cii(wurzel):
         kopie.xpath(LEITFADEN, namespaces=NS)[0].text = PROFIL["zugferd"]
         basis = _utf8(kopie)
         meldungen += schematron(original, BASIS / "regeln" / "XRechnung-CII.xsl")
-    regeln = xsd
-    if stufe == "basic":  # keine eigene Regeldatei, aber eine Teilmenge von EN 16931
-        regeln = "en16931"
-        kopie = _lies(original)
-        kopie.xpath(LEITFADEN, namespaces=NS)[0].text = PROFIL["zugferd"]
-        basis = _utf8(kopie)
-    xslt = next((REGELN / f"facturx-{regeln}").glob("*.xslt"), None)
-    if xslt:
-        meldungen += schematron(basis, xslt)
-    else:
-        hinweise.append("Für dieses Profil wurde nur das XML-Schema geprüft.")
+    meldungen += schematron(basis, schematron_datei(xsd))
     if stufe in ("minimum", "basicwl"):
         hinweise.append("Die Profile MINIMUM und BASIC WL gelten in Deutschland nicht als E-Rechnung.")
 
@@ -110,6 +101,37 @@ def pruefe_ubl(wurzel):
     return _auswertung(art, meldungen, hinweise)
 
 
+def _beziehung(daten, name):
+    """AFRelationship der eingebetteten Rechnungsdatei, z. B. „/Alternative“."""
+    for verweis in PdfReader(io.BytesIO(daten)).trailer["/Root"].get("/AF", []):
+        datei = verweis.get_object()
+        if name in (datei.get("/F"), datei.get("/UF")):
+            return str(datei.get("/AFRelationship", ""))
+    return ""
+
+
+def _pruefe_einbettung(ergebnis, pdf, name, wurzel):
+    """BR-HYBRID-11: Bei Rechnungen aus Deutschland muss die Beziehung „Alternative“ sein."""
+    knoten = wurzel.xpath(LEITFADEN, namespaces=NS)
+    if _stufe((knoten[0].text or "") if knoten else "") in (None, "minimum", "basicwl"):
+        return
+    try:
+        beziehung = _beziehung(pdf, name)
+    except Exception:
+        beziehung = ""
+    if beziehung == "/Alternative":
+        return
+    land = wurzel.xpath("string(//ram:SellerTradeParty/ram:PostalTradeAddress/ram:CountryID)",
+                        namespaces=NS)
+    text = (f"BR-HYBRID-11: Die XML-Datei ist im PDF als „{beziehung.lstrip('/') or 'ohne Angabe'}“ "
+            "eingebettet. In Deutschland ist „Alternative“ vorgeschrieben.")
+    if land == "DE":
+        ergebnis["fehler"].append(text)
+        ergebnis["status"] = "fehler"
+    else:
+        ergebnis["hinweise"].append(text)
+
+
 def pruefe_datei(pfad):
     pfad = Path(pfad)
     if pfad.stat().st_size > MAX_BYTES:
@@ -117,6 +139,7 @@ def pruefe_datei(pfad):
     daten = pfad.read_bytes()
     pdf = daten.startswith(b"%PDF")
     if pdf:
+        pdf_daten = daten
         try:
             name, daten = facturx.get_xml_from_pdf(daten, check_xsd=False, filenames=list(ANHAENGE))
         except Exception as e:
@@ -132,6 +155,8 @@ def pruefe_datei(pfad):
     name_ = etree.QName(wurzel).localname
     if wurzel.tag == f"{{{NS['rsm']}}}CrossIndustryInvoice":
         ergebnis = pruefe_cii(wurzel)
+        if pdf:
+            _pruefe_einbettung(ergebnis, pdf_daten, name, wurzel)
     elif wurzel.tag in (f"{{{UBL}Invoice-2}}Invoice", f"{{{UBL}CreditNote-2}}CreditNote"):
         ergebnis = pruefe_ubl(wurzel)
     elif name_ == "CrossIndustryDocument":

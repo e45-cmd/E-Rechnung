@@ -602,6 +602,52 @@ class Test(unittest.TestCase):
         self.assertEqual(kern.baustein_breite(b, 1, 46), ([85], []))
         self.assertEqual(b[1]["b"], 45)
 
+    def pdf_text(self, daten):
+        return "".join("".join(s.extract_text() for s in PdfReader(io.BytesIO(daten)).pages).split())
+
+    def test_pdf_zeigt_alle_xml_angaben_auch_mit_kahler_vorlage(self):
+        firma = {**FIRMA, "kontoinhaber": "Erika Treuhand", "steuernr": "12/345/67890"}
+        r = {**kern.neue_rechnung(), "nummer": "RE-2", "kleinunternehmer": False,
+             "positionen": [position(menge="1"), position("Buch", "1", "10", "7", "Stück")],
+             "notiz": "", "storno_zu": {"nummer": "RE-1", "datum": "01.02.2026"}}
+        for stil in (kern.VORLAGE_STANDARD, kern.VORLAGE_KLASSISCH):
+            vorlage = {**stil, "kopf_adresse": False, "absenderzeile": False,
+                       "fusszeile": ["Vielen Dank", "", ""]}
+            dateien, _ = erechnung.erzeuge(r, firma, KUNDE, vorlage)
+            text = self.pdf_text(dateien["RE-2_ZUGFeRD.pdf"])
+            for wert in ("Muster&Söhne", "Hauptstr.1", "10115Berlin", "ErikaMuster", "030123456",
+                         "rechnung@muster.example", "DE89370400440532013000", "COBADEFFXXX",
+                         "ErikaTreuhand", "eingang@kunde.example", "RE-1vom01.02.2026", "gesamt",
+                         "1Stunde"):
+                with self.subTest(stil=stil["name"], wert=wert):
+                    self.assertIn(wert, text)
+
+    def test_vollstaendige_vorlage_bekommt_keine_ergaenzung(self):
+        _, nr, ordner = self.lauf([position()])
+        text = self.pdf_text((ordner / f"{nr}_ZUGFeRD.pdf").read_bytes())
+        self.assertNotIn("Rechnungssteller:", text)
+        self.assertEqual(text.count("COBADEFFXXX"), 1)
+
+    def test_platzhalter_und_steuernummer_im_xml(self):
+        r = {**kern.neue_rechnung(), "nummer": "RE-1", "kleinunternehmer": False,
+             "positionen": [position()], "freitext": "Bitte {betrag} zu {nummer} zahlen."}
+        xml = erechnung.baue_xml(r, {**FIRMA, "steuernr": "12/345/67890"}, KUNDE, "zugferd")
+        self.assertIn("Bitte 2.975,00 € zu RE-1 zahlen.".encode(), xml)
+        self.assertNotIn(b"12/345/67890", xml)  # neben der USt-IdNr. nicht nötig
+
+    def test_einbettung_als_alternative(self):
+        _, nr, ordner = self.lauf([position()])
+        daten = (ordner / f"{nr}_ZUGFeRD.pdf").read_bytes()
+        self.assertEqual(pruefung._beziehung(daten, "factur-x.xml"), "/Alternative")
+        self.assertEqual(pruefung.pruefe_datei(ordner / f"{nr}_ZUGFeRD.pdf")["status"], "ok")
+        alt = self.ordner / "alt.pdf"
+        alt.write_bytes(facturx.generate_from_binary(
+            daten, facturx.get_facturx_xml_from_pdf(daten)[1], flavor="factur-x", level="en16931",
+            afrelationship="data"))
+        ergebnis = pruefung.pruefe_datei(alt)
+        self.assertEqual(ergebnis["status"], "fehler")
+        self.assertIn("BR-HYBRID-11", ergebnis["fehler"][0])
+
     def test_pruefregeln_greifen(self):
         r = {**kern.neue_rechnung(), "nummer": "RE-1", "kleinunternehmer": False,
              "positionen": [position()]}

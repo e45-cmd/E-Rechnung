@@ -10,6 +10,14 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 - Fenster fragen vor dem Verwerfen von Eingaben; Esc schließt sie
 - Zahlungen lassen sich auch nach einem Storno zurücknehmen
 - Nach dem Wiederherstellen zeigt „Speicherorte“ die neuen Ordner
+- ZUGFeRD-PDF: Die XML-Datei ist als „Alternative“ eingebettet, wie in Deutschland vorgeschrieben.
+  Bereits festgeschriebene Rechnungen bleiben unverändert
+- Angaben aus der XML-Datei, die eine Vorlage nicht zeigt, stehen jetzt am Ende der Rechnung;
+  bei mehreren Steuersätzen zusätzlich die Steuer gesamt, im klassischen Stil auch „1 Stunde“
+- Platzhalter im Freitext werden auch in der XML-Datei ersetzt; die Steuernummer steht dort nur,
+  wenn es keine USt-IdNr. gibt
+- Geprüft wird nach Factur-X 1.10 (ZUGFeRD 2.6.0); „Prüfen“ prüft alle Profile auch gegen die
+  Geschäftsregeln und meldet eine falsch eingebettete XML-Datei
 
 ## 1.0.1 – 28.12.2026
 
