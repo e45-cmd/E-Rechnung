@@ -42,8 +42,9 @@ aus demselben Release vergleichen. In PowerShell, im Ordner mit der Datei:
 
 ## Ohne .exe starten
 
-Du kannst das Programm auch direkt aus dem Quellcode ausführen, etwa wenn Windows die unsignierte
-`.exe` blockiert.
+Du kannst das Programm auch direkt aus dem Quellcode ausführen. Gegen **Smart App Control** hilft
+das nicht zuverlässig: Auch eine der benötigten Bibliotheken ist unsigniert und kann blockiert
+werden.
 
 1. **Python 3.14** von [python.org](https://www.python.org/downloads/windows/) installieren und dabei
    *Add python.exe to PATH* anhaken.
