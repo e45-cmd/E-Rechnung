@@ -19,7 +19,6 @@
 | saxonche | 13.1.1 | MPL-2.0 (SaxonC-HE) |
 | setuptools | 84.2.1 | MIT |
 | urllib3 | 2.8.1 | MIT |
-| pyinstaller | 6.22.3 | GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (including commercial ones) |
 | XRechnung-Schematron (KoSIT) | 2.6.0 | Apache-2.0 |
 | Factur-X-Schema und -Schematron (FeRD/FNFE-MPE, `regeln/factur-x-1.10/`), unverändert | 1.10.0 | Apache-2.0 |
 | EN-16931-Regeln für UBL (CEN, `regeln/EN16931-UBL.xsl`), unverändert | 1.3.17 | EUPL-1.2 |
@@ -31,6 +30,4 @@
   im Ordner `quellen/` des Repositorys.
 * SaxonC-HE (MPL-2.0), unverändert: https://github.com/Saxonica/Saxon-HE
 * Die LGPL-Bibliotheken lassen sich austauschen: Version in `requirements.txt` ändern
-  bzw. eigene Fassung installieren und `bauen.bat` ausführen.
-* PyInstaller (GPL mit Ausnahme) erlaubt die Weitergabe der erzeugten Programme.
-* Die Laufzeitbibliothek msvcp140.dll stammt von Microsoft (Visual C++ Redistributable).
+  bzw. eigene Fassung installieren.

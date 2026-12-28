@@ -5,9 +5,11 @@ import stat
 import tempfile
 import json
 import unittest
+import zipfile
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 import facturx
 from pypdf import PdfReader, PdfWriter
@@ -151,31 +153,64 @@ class Test(unittest.TestCase):
         self.assertEqual(update.auswerten({"tag_name": "v1.2.0", "html_url": seite}, "1.0.0"),
                          update.Neu("1.2.0", seite))
         # Programmdateien nur aus den Releases des eigenen Repos
-        exe = update.SEITE + "download/v1.2.0/E-Rechnung.exe"
+        paket = update.SEITE + "download/v1.2.0/E-Rechnung.zip"
         neu = update.auswerten({"tag_name": "v1.2.0", "html_url": seite, "assets": [
-            {"name": "E-Rechnung.exe", "browser_download_url": exe},
-            {"name": "E-Rechnung.exe.sha256", "browser_download_url": "https://boese.example/x"}]}, "1.0.0")
-        self.assertEqual((neu.exe, neu.summe), (exe, ""))
+            {"name": "E-Rechnung.zip", "browser_download_url": paket},
+            {"name": "E-Rechnung.zip.sha256", "browser_download_url": "https://boese.example/x"}]}, "1.0.0")
+        self.assertEqual((neu.zip, neu.summe), (paket, ""))
         self.assertIsNone(update.auswerten({"tag_name": "v1.0.0", "html_url": seite}, "1.0.0"))
         with self.assertRaises(kern.Fehler):
             update.auswerten({"tag_name": "v9.0.0", "html_url": "https://boese.example/x"}, "1.0.0")
 
-    def test_update_ersetzt_nur_eine_gepruefte_exe(self):
+    def test_update_ersetzt_nur_nach_bestandener_pruefung(self):
         import update
-        ordner = Path(tempfile.mkdtemp())
-        programm = ordner / "E-Rechnung.exe"
-        programm.write_bytes(b"alt")
-        neu = update.Neu("9.0.0", update.SEITE, "exe", "summe")
-        inhalt = {"exe": b"neu", "summe": hashlib.sha256(b"neu").hexdigest().encode() + b"  E-Rechnung.exe"}
-        falsch = {**inhalt, "summe": b"0" * 64}
-        for holen, pruefen in ((falsch.get, lambda _: True), (inhalt.get, lambda _: False)):
+        programm = self.ordner / "programm"
+        (programm / "daten").mkdir(parents=True)
+        (programm / "daten" / "daten.db").write_bytes(b"echt")
+        (programm / "app.py").write_text("alt")
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w") as z:
+            for name, inhalt in (("app.py", "neu"), ("start.bat", "x"), ("requirements.txt", "x"),
+                                 ("version.py", 'VERSION = "9.0.0"'), ("daten/daten.db", "fremd")):
+                z.writestr(name, inhalt)
+        paket = puffer.getvalue()
+        dateien = {"zip": paket, "summe": hashlib.sha256(paket).hexdigest().encode() + b"  E-Rechnung.zip"}
+        falsch = {**dateien, "summe": b"0" * 64}
+        neu = update.Neu("9.0.0", update.SEITE, "zip", "summe")
+        for wer, holen, pruefen in ((neu, falsch.get, lambda *_: True), (neu, dateien.get, lambda *_: False),
+                                    (neu._replace(version="9.1.0"), dateien.get, lambda *_: True)):
             with self.assertRaises(kern.Fehler):
-                update.installiere(neu, programm, holen, pruefen)
-            self.assertEqual([(d.name, d.read_bytes()) for d in ordner.iterdir()], [("E-Rechnung.exe", b"alt")])
-        update.installiere(neu, programm, inhalt.get, lambda datei: datei.read_bytes() == b"neu")
-        self.assertEqual(programm.read_bytes(), b"neu")
-        update.aufraeumen(programm)
-        self.assertEqual([d.name for d in ordner.iterdir()], ["E-Rechnung.exe"])
+                update.installiere(wer, programm, holen, pruefen)
+            self.assertEqual((programm / "app.py").read_text(), "alt")
+            self.assertFalse((programm / "start.bat").exists())
+        (programm / ".git").mkdir()  # eine Arbeitskopie wird nie überschrieben
+        with self.assertRaises(kern.Fehler):
+            update.installiere(neu, programm, dateien.get, lambda *_: True)
+        (programm / ".git").rmdir()
+        update.installiere(neu, programm, dateien.get, lambda *_: True)
+        self.assertEqual((programm / "app.py").read_text(), "neu")
+        self.assertEqual((programm / "daten" / "daten.db").read_bytes(), b"echt")
+
+    def test_update_mit_neuen_paketen_prueft_in_eigener_umgebung(self):
+        import update
+        alt, neu = self.ordner / "alt", self.ordner / "neu"
+        for ordner, pakete in ((alt, "a==1"), (neu, "a==2")):
+            ordner.mkdir()
+            (ordner / "requirements.txt").write_text(pakete)
+        befehle = []
+        with mock.patch.object(update.subprocess, "run", lambda b, **_: befehle.append(b)):
+            self.assertFalse(update.startet(neu, alt))  # ohne Selbsttestbericht: nicht bestanden
+        self.assertEqual([b[2] for b in befehle][:2], ["venv", "pip"])
+        self.assertNotEqual(befehle[2][0], update.sys.executable)
+
+    def test_datenordner_im_programm_oder_unter_appdata(self):
+        programm, appdata = self.ordner / "programm", self.ordner / "appdata"
+        programm.mkdir()
+        with mock.patch.object(kern, "BASIS", programm), \
+                mock.patch.dict("os.environ", {"APPDATA": str(appdata)}):
+            self.assertEqual(kern.datenordner(), appdata / "E-Rechnung")
+            (programm / "daten").mkdir()  # ein vorhandener Stand hat Vorrang
+            self.assertEqual(kern.datenordner(), programm / "daten")
 
     def test_speicherorte_wechseln(self):
         _, nr, _ = self.lauf([position()])

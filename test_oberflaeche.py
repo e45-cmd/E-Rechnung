@@ -381,7 +381,7 @@ class Oberflaeche(unittest.TestCase):
     def test_update_im_hintergrund_startet_neu_nur_bei_erfolg(self):
         import info
         import update
-        neu = update.Neu("9.0.0", update.SEITE, "exe", "summe")
+        neu = update.Neu("9.0.0", update.SEITE, "zip", "summe")
         meldungen, starts, enden = [], [], []
         for fehler in (kern.Fehler("kaputt"), None):
             def installiere(*_, fehler=fehler):

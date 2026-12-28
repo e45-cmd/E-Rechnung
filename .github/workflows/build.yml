@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  exe:
+  pruefen:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -35,40 +35,23 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python -m unittest -v test_rechnung test_oberflaeche
 
-      - name: EXE bauen
-        shell: cmd
-        run: call bauen.bat
-
-      - name: EXE pruefen
+      - name: Selbsttest
         shell: pwsh
         run: |
           $out = "$env:RUNNER_TEMP\selbsttest"
-          $p = Start-Process dist\E-Rechnung.exe -ArgumentList "--selbsttest", $out -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill($true); throw "Selbsttest haengt" }
+          python app.py --selbsttest $out
           Get-Content "$out\selbsttest.txt"
           if (-not (Select-String -Path "$out\selbsttest.txt" -Pattern "^OK " -Quiet)) { throw "Selbsttest fehlgeschlagen" }
-          $h = (Get-FileHash dist\E-Rechnung.exe -Algorithm SHA256).Hash.ToLower()
-          "$h  E-Rechnung.exe" | Set-Content dist\E-Rechnung.exe.sha256
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: E-Rechnung
-          path: dist/
-          if-no-files-found: error
 
   # Nur bei Versions-Tags: Release als Entwurf anlegen. Veröffentlicht wird von Hand.
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: exe
+    needs: pruefen
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: E-Rechnung
-          path: dist
       - name: Release-Entwurf
         shell: pwsh
         env:
@@ -80,5 +63,9 @@ jobs:
           $teil = [regex]::Match($text, "(?ms)^## $([regex]::Escape($version)) .*?\r?\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
           if (-not $teil) { throw "CHANGELOG.md hat keinen Abschnitt für $version" }
           Set-Content notizen.md $teil -Encoding utf8
-          gh release create $env:GITHUB_REF_NAME dist/E-Rechnung.exe dist/E-Rechnung.exe.sha256 `
+          # Dateinamen wie in update.py: Das Programm sucht genau diese
+          git archive --format=zip --output=E-Rechnung.zip HEAD
+          $h = (Get-FileHash E-Rechnung.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  E-Rechnung.zip" | Set-Content E-Rechnung.zip.sha256
+          gh release create $env:GITHUB_REF_NAME E-Rechnung.zip E-Rechnung.zip.sha256 `
             --repo $env:GITHUB_REPOSITORY --draft --verify-tag --title "E-Rechnung $version" --notes-file notizen.md

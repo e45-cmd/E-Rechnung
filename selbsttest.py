@@ -1,4 +1,4 @@
-"""Prüft das (verpackte) Programm mit Testdaten: app --selbsttest <Ordner>"""
+"""Prüft das Programm samt Paketen mit Testdaten: app --selbsttest <Ordner>"""
 import copy
 import tempfile
 import traceback

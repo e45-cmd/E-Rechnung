@@ -4,8 +4,8 @@ Kostenloses Programm für Windows, mit dem du Rechnungen schreibst und als **ZUG
 **XRechnung** ausgibst. Alle Daten bleiben auf deinem Rechner: kein Konto, keine Cloud, keine
 Werbung.
 
-**[E-Rechnung.exe herunterladen](https://github.com/e45-cmd/E-Rechnung/releases/latest/download/E-Rechnung.exe)**
-· [alle Versionen](https://github.com/e45-cmd/E-Rechnung/releases)
+**[Neueste Version herunterladen](https://github.com/e45-cmd/E-Rechnung/releases/latest)**
+(dort `E-Rechnung.zip`)
 
 ## Was das Programm kann
 
@@ -18,47 +18,24 @@ Werbung.
 - **Fremde E-Rechnungen prüfen** (ZUGFeRD/Factur-X, CII- und UBL-XML)
 - **Sicherung** als ZIP-Datei mit Wiederherstellung
 
-## Installieren
+## Installieren und starten
 
-Eine Installation gibt es nicht: Lade `E-Rechnung.exe` herunter, lege sie in einen eigenen Ordner
-(z. B. unter „Dokumente“, nicht unter „Programme“, sonst sind keine Updates möglich) und starte sie
-mit einem Doppelklick. Du brauchst Windows 10 oder 11 (64 Bit), sonst nichts.
-
-### Windows-Warnung
-
-Die Datei ist **nicht digital signiert**. Deshalb kann Folgendes passieren:
-
-- **SmartScreen** meldet „Der Computer wurde durch Windows geschützt“. Über *Weitere
-  Informationen* → *Trotzdem ausführen* startet das Programm.
-- **Smart App Control** (manche Windows-11-Rechner) blockiert unsignierte Programme ganz. Eine
-  Ausnahme für einzelne Programme gibt es dort nicht.
-
-Ob der Download vollständig und unverändert ist, kannst du mit der Datei `E-Rechnung.exe.sha256`
-aus demselben Release vergleichen. In PowerShell, im Ordner mit der Datei:
-
-```powershell
-(Get-FileHash E-Rechnung.exe).Hash
-```
-
-## Ohne .exe starten
-
-Du kannst das Programm auch direkt aus dem Quellcode ausführen. Gegen **Smart App Control** hilft
-das nicht zuverlässig: Auch eine der benötigten Bibliotheken ist unsigniert und kann blockiert
-werden.
+Du brauchst Windows 10 oder 11 (64 Bit) und Python.
 
 1. **Python 3.14** von [python.org](https://www.python.org/downloads/windows/) installieren und dabei
    *Add python.exe to PATH* anhaken.
-2. Den [Quellcode als ZIP](https://github.com/e45-cmd/E-Rechnung/archive/refs/heads/main.zip)
-   herunterladen und in einen eigenen Ordner entpacken.
+2. Die [neueste Version](https://github.com/e45-cmd/E-Rechnung/releases/latest) als
+   `E-Rechnung.zip` laden. Vor dem Entpacken: Rechtsklick auf die ZIP → *Eigenschaften* →
+   *Zulassen*, falls dort angeboten. Dann in einen eigenen Ordner entpacken.
 3. Im entpackten Ordner `start.bat` doppelklicken. Beim ersten Mal werden die benötigten Pakete aus
    dem Internet geladen (nach `%LOCALAPPDATA%\er-venv`), das dauert etwas. Danach startet das
    Programm sofort.
 
-Zwei Unterschiede zur `.exe`:
+Für ein Symbol auf dem Desktop: Rechtsklick auf `start.bat` → *Senden an* → *Desktop (Verknüpfung
+erstellen)*.
 
-- **Deine Daten** liegen im Unterordner `daten` des Programmordners, nicht unter `%APPDATA%`.
-- **Updates** installierst du selbst: neue ZIP herunterladen, entpacken und den Ordner `daten` aus
-  dem alten in den neuen Ordner kopieren. Vorher sichern.
+**Smart App Control** (manche Windows-11-Rechner) blockiert unsignierte Dateien. Eine der benötigten
+Bibliotheken ist unsigniert, das Programm läuft dort deshalb unter Umständen nicht.
 
 ## Erste Schritte
 
@@ -97,9 +74,10 @@ laufende Nummer stellst du im Reiter **Einstellungen** ein.
 
 ## Deine Daten
 
-Datenbank und Rechnungen liegen unter `%APPDATA%\E-Rechnung`, oder in einem Ordner `daten` neben
-der `.exe`, falls du einen anlegst (beim Start aus dem Quellcode: immer im Ordner `daten`). Im Reiter **Speicherorte** kannst du beides an andere Orte
-legen; liegt dort noch keine Datenbank, werden die Daten kopiert und der alte Stand bleibt liegen.
+Datenbank und Rechnungen liegen unter `%APPDATA%\E-Rechnung`. Gibt es im Programmordner einen Ordner
+`daten` (so bei früheren Versionen aus dem Quellcode), bleibt er in Gebrauch. Im Reiter
+**Speicherorte** kannst du beides an andere Orte legen; liegt dort noch keine Datenbank, werden die
+Daten kopiert und der alte Stand bleibt liegen.
 
 - **Sichere regelmäßig**: Reiter **Einstellungen** → *Jetzt sichern*. *Wiederherstellen* entpackt
   in einen leeren Ordner und überschreibt nichts.
@@ -110,8 +88,9 @@ legen; liegt dort noch keine Datenbank, werden die Daten kopiert und der alte St
 ## Updates
 
 Reiter **Info** → *Nach Updates suchen*. Gibt es eine neue Version, lädt das Programm sie nach
-deiner Zustimmung von GitHub, prüft Prüfsumme und Start und ersetzt sich selbst. Deine Daten bleiben
-unverändert. Von selbst sucht das Programm nicht nach Updates.
+deiner Zustimmung von GitHub, prüft Prüfsumme und Selbsttest, ersetzt die Programmdateien und
+startet neu. Deine Daten und deine Verknüpfung bleiben. Von selbst sucht das Programm nicht nach
+Updates. Ein Ordner, den du mit Git geklont hast, wird nicht überschrieben (`git pull`).
 
 ## Grenzen
 
@@ -142,5 +121,5 @@ Freie Software unter der [Apache-Lizenz 2.0](LICENSE). Verwendete Fremdsoftware:
 
 ## Für Entwickler
 
-Zum Start aus dem Quellcode siehe [Ohne .exe starten](#ohne-exe-starten). Alles Weitere steht im
+Start wie unter [Installieren und starten](#installieren-und-starten). Alles Weitere steht im
 [Engineering Guide](docs/ENGINEERING.md).

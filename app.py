@@ -11,7 +11,6 @@ import erechnung
 import kern
 import pdf
 import sicherung
-import update
 from angebotsreiter import angebote_reiter
 from artikel import artikel_reiter
 import fensterlage
@@ -774,6 +773,4 @@ if __name__ == "__main__":
         import selbsttest
         selbsttest.lauf(sys.argv[2])
     else:
-        if getattr(sys, "frozen", False):
-            update.aufraeumen(sys.executable)
         App().mainloop()

@@ -1,7 +1,6 @@
 """Reiter „Info“: Version, Update-Prüfung, Lizenzen."""
 import os
 import shutil
-import sys
 import threading
 import tkinter as tk
 import webbrowser
@@ -30,7 +29,7 @@ def aktualisieren(app, neu):
 
     def arbeiten():
         try:
-            update.installiere(neu, sys.executable)
+            update.installiere(neu, kern.BASIS)
             ergebnis.append(None)
         except Exception as e:  # im Hauptfaden melden
             ergebnis.append(e)
@@ -43,7 +42,7 @@ def aktualisieren(app, neu):
         if ergebnis[0] is not None:
             raise ergebnis[0]
         messagebox.showinfo("Update", f"Version {neu.version} ist installiert. Das Programm startet neu.")
-        update.neustart(sys.executable)
+        update.neustart(kern.BASIS)
         app.destroy()
 
     threading.Thread(target=arbeiten, daemon=True).start()
@@ -61,13 +60,10 @@ def info_reiter(app, eltern):
         if neu is None:
             messagebox.showinfo("Update", f"Version {VERSION} ist aktuell.")
             return
-        frage = f"Version {neu.version} ist verfügbar (installiert: {VERSION}).\n"
-        if getattr(sys, "frozen", False):
-            if messagebox.askyesno("Update", frage + "Jetzt herunterladen und installieren? "
-                                   "Deine Daten bleiben unverändert."):
-                aktualisieren(app, neu)
-        elif messagebox.askyesno("Update", frage + "Download-Seite im Browser öffnen?"):
-            webbrowser.open(neu.seite)
+        if messagebox.askyesno("Update", f"Version {neu.version} ist verfügbar (installiert: "
+                                         f"{VERSION}).\nJetzt herunterladen und installieren? "
+                                         "Deine Daten bleiben unverändert."):
+            aktualisieren(app, neu)
 
     def lizenzen():
         # aus dem Programmpaket in den Datenordner kopieren, damit sie erhalten bleiben
@@ -79,7 +75,7 @@ def info_reiter(app, eltern):
     ttk.Label(eltern, text=f"E-Rechnung {VERSION}", font=("Segoe UI", 14, "bold")).pack(anchor="w")
     ttk.Label(eltern, text="Freie Software unter der Apache-Lizenz 2.0.\n"
                            f"Quellcode: https://github.com/{REPO}\n\n"
-                           "Nur auf Knopfdruck fragt das Programm bei GitHub nach einer neueren Version\n"
-                           "und lädt sie erst nach deiner Zustimmung.").pack(anchor="w", pady=10)
+                           "Nur auf Knopfdruck fragt das Programm bei GitHub nach einer neueren Version.\n"
+                           "Installiert wird erst nach deiner Zustimmung.").pack(anchor="w", pady=10)
     knoepfe(eltern, ("Nach Updates suchen", pruefen), ("Lizenzen anzeigen", lizenzen),
             ("Projektseite öffnen", lambda: webbrowser.open(f"https://github.com/{REPO}"))).pack(anchor="w")

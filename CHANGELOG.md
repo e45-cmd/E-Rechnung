@@ -4,6 +4,9 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.0.2 – noch nicht veröffentlicht
 
+- Es gibt keine `.exe` mehr: Das Programm startet mit `start.bat`. „Nach Updates suchen“ lädt die
+  neue Version weiterhin aus den GitHub-Releases und installiert sie
+- Daten liegen unter `%APPDATA%\E-Rechnung`, außer im Programmordner gibt es schon `daten`
 - Ein Storno-Entwurf lässt Kunde und Positionen nicht mehr ändern und wird beim Festschreiben
   gegen die Originalrechnung geprüft
 - Knöpfe und Rechtsklickmenüs sind nur aktiv, wenn sie zur gewählten Zeile passen

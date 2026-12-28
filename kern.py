@@ -13,10 +13,9 @@ BASIS = Path(__file__).resolve().parent
 
 
 def datenordner():
-    """Als .exe: Ordner „daten“ neben der Datei (falls vorhanden), sonst %APPDATA%."""
-    if not getattr(sys, "frozen", False):
-        return BASIS / "daten"
-    daneben = Path(sys.executable).parent / "daten"
+    """Ordner „daten“ im Programmordner, falls vorhanden, sonst %APPDATA%: So bleibt ein
+    bisheriger Stand erhalten, und eine neu entpackte Version findet die Daten wieder."""
+    daneben = BASIS / "daten"
     if daneben.is_dir():
         return daneben
     appdata = Path(os.environ["APPDATA"])

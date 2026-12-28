@@ -10,7 +10,7 @@ WURZEL = Path(__file__).resolve().parent
 ZIEL, QUELLEN = WURZEL / "lizenzen", WURZEL / "quellen"
 PAKETE = ["certifi", "charset-normalizer", "factur-x", "fonttools", "fpdf2", "idna", "iso4217",
           "lxml", "packaging", "pillow", "pypdf", "pypdfium2", "python-stdnum", "requests", "saxonche",
-          "setuptools", "urllib3", "pyinstaller"]
+          "setuptools", "urllib3"]
 MIT_QUELLE = ["fpdf2", "python-stdnum", "certifi"]  # LGPL bzw. MPL
 TEXTE = {"Apache-2.0.txt": "https://www.apache.org/licenses/LICENSE-2.0.txt",
          "GPL-3.0.txt": "https://www.gnu.org/licenses/gpl-3.0.txt",
@@ -76,7 +76,5 @@ shutil.copyfile(tk, ZIEL / "TclTk-license.terms.txt")
   im Ordner `quellen/` des Repositorys.
 * SaxonC-HE (MPL-2.0), unverändert: https://github.com/Saxonica/Saxon-HE
 * Die LGPL-Bibliotheken lassen sich austauschen: Version in `requirements.txt` ändern
-  bzw. eigene Fassung installieren und `bauen.bat` ausführen.
-* PyInstaller (GPL mit Ausnahme) erlaubt die Weitergabe der erzeugten Programme.
-* Die Laufzeitbibliothek msvcp140.dll stammt von Microsoft (Visual C++ Redistributable).
+  bzw. eigene Fassung installieren.
 """, encoding="utf-8")

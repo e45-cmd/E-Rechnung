@@ -16,8 +16,8 @@ Diese Regeln gehen jedem Wunsch nach Tempo oder Komfort vor.
 4. **Keine echten Daten im Repo.** Tests, Beispiele und Screenshots verwenden erfundene Daten
    (`.example`-Adressen). Vorlagen-PDFs dienen nur dem Layout.
 5. **Nichts verlässt den Rechner**, außer der Update-Prüfung auf Knopfdruck. Heruntergeladen wird
-   ein Update erst nach Zustimmung, nur aus den Releases dieses Repos; es ersetzt die `.exe` nur,
-   wenn Prüfsumme und Selbsttest stimmen.
+   ein Update erst nach Zustimmung, nur aus den Releases dieses Repos; es ersetzt die Programmdateien
+   nur, wenn Prüfsumme und Selbsttest stimmen, und fasst `daten/` nie an.
 6. **Rechtliches wird benannt, nicht vermutet.** Bei steuerlichen Fragen halten wir fest, was
    das Programm abdeckt und was nicht, und verweisen auf die Steuerberatung.
 
@@ -77,7 +77,7 @@ Gleiches verhält sich überall gleich.
 |---|---|---|
 | Unit-Tests | `test_rechnung.py` | Rechnen, Prüfen, Speichern, XML und PDF |
 | Oberflächentests | `test_oberflaeche.py` | Bedienung: Positionen, Auswahlfeld, Vorschau, Fensterlage, Menüs |
-| Selbsttest | `app.py --selbsttest <Ordner>` | die gebaute `.exe`: Pakete vorhanden, Oberfläche startet |
+| Selbsttest | `app.py --selbsttest <Ordner>` | Pakete vorhanden, Festschreiben und Oberfläche laufen (auch im Build) |
 | Sichtprüfung | Programm mit Testdaten ansehen | Layout, Bedienung, PDF-Bild |
 
 * Jede neue Regel in der Fachlogik und jede neue Bedienfunktion bekommt einen Test, der ohne
@@ -128,12 +128,11 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
 ## 8. Abhängigkeiten und Sicherheit
 
 * Ein neues Paket nur, wenn es deutlich mehr spart als es kostet, und **nur nach Zustimmung**.
-* Feste Versionen in `requirements.txt` und `requirements-bau.txt`.
+* Feste Versionen in `requirements.txt`.
 * Mit jedem Paket kommen Lizenztext (`lizenzen/`), Eintrag in `lizenzen/DRITTANBIETER.md`
   und `lizenzen_sammeln.py`. Bei LGPL/MPL zusätzlich das Quellpaket in `quellen/`.
   Keine Lizenz, die sich nicht mit der Weitergabe unter Apache-2.0 verträgt.
-* Neue Pakete mit eigenen Dateien auch in `e-rechnung.spec` eintragen; der Selbsttest muss sie
-  in der `.exe` benutzen.
+* Neue Pakete muss der Selbsttest benutzen.
 * Dependabot-Warnungen: innerhalb einer Woche ansehen. Festhalten, ob die betroffene Funktion
   benutzt wird. Gibt es eine Korrektur, Version anheben, testen, hochladen.
 * Regelwerke (`regeln/`: XRechnung und Factur-X) werden mindestens halbjährlich auf neue Fassungen geprüft.
@@ -145,12 +144,13 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
 * Jede Änderung, die Anwender bemerken, kommt in `CHANGELOG.md` unter die kommende Version.
   Veröffentlichte Versionen werden nicht ersetzt; eine Korrektur bekommt eine neue Nummer.
 * Release: `version.py` anheben, im Änderungsprotokoll Datum eintragen, committen, Tag `vX.Y.Z` pushen (`git tag v1.0.0`,
-  `git push origin v1.0.0`). GitHub Actions testet, baut die `.exe` und legt einen **Entwurf** an;
-  veröffentlicht wird von Hand, nach einem Test der `.exe`.
-* Die Dateinamen im Release (`E-Rechnung.exe`, `E-Rechnung.exe.sha256`) nicht ändern: Bereits
-  verteilte Programme suchen genau diese. Dasselbe gilt für `--selbsttest` und das `OK` am Anfang
-  von `selbsttest.txt`.
-* Lokal bauen: `bauen.bat` (lädt Pakete aus dem Internet).
+  `git push origin v1.0.0`). GitHub Actions testet und legt einen **Entwurf** mit ZIP und Prüfsumme an;
+  veröffentlicht wird von Hand.
+* Ausgeliefert wird nur der Quellcode (ZIP des Releases, Start mit `start.bat`), keine `.exe`
+  (Entscheidung vom 28.12.2026).
+* Die Dateinamen im Release (`E-Rechnung.zip`, `E-Rechnung.zip.sha256`) nicht ändern: Verteilte
+  Programme suchen genau diese. Dasselbe gilt für `--selbsttest`, das `OK` am Anfang von
+  `selbsttest.txt` und `start.bat`.
 * Die README richtet sich an Anwender; alles zur Entwicklung steht hier.
 * Vor einem Release die Datenbank sichern und das Update mit einer Kopie echter Daten
   ausprobieren (lokal, nie im Repo).
@@ -160,6 +160,5 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
 | Punkt | Warum wichtig |
 |---|---|
 | KoSIT-Validator und veraPDF nach Änderungen an XML, PDF oder Regeln wiederholen (zuletzt 28.12.2026, ohne Befund) | Läuft nicht im Build; braucht Java und beide Werkzeuge |
-| Signatur der `.exe` ([SIGNIEREN.md](SIGNIEREN.md)) | Zurückgestellt; ohne sie blockiert Smart App Control |
 | Dependabot: Pillow ≤ 13.0.0, `ImageMath` (mittel), noch ohne Korrektur (27.12.2026) | `ImageMath` wird nicht benutzt; bei neuer Pillow-Version anheben |
-| Selbst-Update mit echter `.exe` erproben (z. B. von 1.0.0 auf 1.0.1) | Automatisch getestet ist nur der Dateitausch |
+| Smart App Control blockiert in frischen Umgebungen die unsignierte `saxonche`-DLL | Neue Installationen auf solchen Rechnern schlagen fehl |
