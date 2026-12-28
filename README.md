@@ -25,9 +25,13 @@ Du brauchst Windows 10 oder 11 (64 Bit) und Python.
 1. **Python 3.14** von [python.org](https://www.python.org/downloads/windows/) installieren und dabei
    *Add python.exe to PATH* anhaken.
 2. Die [neueste Version](https://github.com/e45-cmd/E-Rechnung/releases/latest) als
-   `E-Rechnung.zip` laden. Vor dem Entpacken: Rechtsklick auf die ZIP → *Eigenschaften* →
-   *Zulassen*, falls dort angeboten. Dann in einen eigenen Ordner entpacken.
-3. Im entpackten Ordner `start.bat` doppelklicken. Beim ersten Mal werden die benötigten Pakete aus
+   `E-Rechnung.zip` laden.
+3. **Vor dem Entpacken:** Rechtsklick auf die ZIP → *Eigenschaften* → unten **Zulassen** anhaken →
+   *OK*. Ohne diesen Schritt blockiert Windows `start.bat`, weil die Datei aus dem Internet stammt.
+   Schon entpackt? Ordner löschen, zulassen und neu entpacken.
+4. Die ZIP in einen eigenen Ordner entpacken (nicht unter „Programme“, sonst sind keine Updates
+   möglich).
+5. Im entpackten Ordner `start.bat` doppelklicken. Beim ersten Mal werden die benötigten Pakete aus
    dem Internet geladen (nach `%LOCALAPPDATA%\er-venv`), das dauert etwas. Danach startet das
    Programm sofort.
 
