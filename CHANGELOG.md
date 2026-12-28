@@ -2,6 +2,10 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.0.1 – 28.12.2026
+
+Keine Änderungen am Programm. Diese Version dient dazu, das Update zu erproben.
+
 ## 1.0.0 – 27.12.2026
 
 Erste Version.
