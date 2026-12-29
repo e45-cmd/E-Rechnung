@@ -433,7 +433,8 @@ def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, storn
     vorhanden = (ordner / "daten.db").is_file()
     if gleich or not vorhanden:
         speicher.pruefe_ordner()
-        paare = [(speicher.archiv.resolve(), archiv),
+        paare = [(speicher.ordner.resolve() / "anlagen", ordner / "anlagen"),
+                 (speicher.archiv.resolve(), archiv),
                  (speicher.angebote_ordner.resolve(), angebote)]
         paare += [(speicher.ordner_von(r).resolve(), stornos / r["nummer"])
                   for r in speicher.rechnungen() if r["nummer"] and r.get("storno_zu")]
@@ -944,8 +945,9 @@ def duplikat(original):
     neu = (neues_angebot if original.get("art") == "angebot" else neue_rechnung)(original["kunde_id"])
     for feld in ("betreff", "freitext", "notiz", "vorlage_id"):
         neu[feld] = original.get(feld, neu[feld])
-    if "lohnhinweis" in original:
-        neu["lohnhinweis"] = original["lohnhinweis"]
+    for feld in ("lohnhinweis", "ohne_anlagen"):
+        if feld in original:
+            neu[feld] = original[feld]
     neu["positionen"] = [{k: p[k] for k in ("text", "menge", "preis", "einheit", "satz", "arbeit") if k in p}
                          for p in original["positionen"]]
     if not original["faellig"]:

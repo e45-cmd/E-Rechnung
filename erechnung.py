@@ -1,4 +1,5 @@
 """CII-XML, ZUGFeRD-PDF und Prüfung."""
+import base64
 import functools
 import hashlib
 import json
@@ -8,6 +9,7 @@ from xml.etree import ElementTree as ET
 import facturx
 from lxml import etree
 
+import anlagen as anlagenverwaltung
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
                   datum, euro, formate_ueberschneiden, lohnhinweis, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf, platzhalter
@@ -76,7 +78,7 @@ def _partei(eltern, name, daten, verkaeufer):
         _e(_e(p, "ram:SpecifiedTaxRegistration"), "ram:ID", steuernr, schemeID="FC")
 
 
-def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD):
+def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
     ku = rechnung["kleinunternehmer"]
     s = berechne(rechnung, ku)
 
@@ -130,6 +132,13 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD):
        kunde.get("referenz", "").strip() or kunde["email"].strip())
     _partei(ag, "ram:SellerTradeParty", firma, True)
     _partei(ag, "ram:BuyerTradeParty", kunde, False)
+    for nr, (name, anlage, inhalt) in enumerate(anlagen, 1):  # BG-24
+        dok = _e(ag, "ram:AdditionalReferencedDocument")
+        _e(dok, "ram:IssuerAssignedID", f"Anlage {nr}")
+        _e(dok, "ram:TypeCode", "916")
+        _e(dok, "ram:Name", anlage["titel"])
+        _e(dok, "ram:AttachmentBinaryObject", base64.b64encode(inhalt).decode(),
+           mimeCode="application/pdf", filename=name)
 
     lief = _e(tx, "ram:ApplicableHeaderTradeDelivery")
     _datum(_e(lief, "ram:ActualDeliverySupplyChainEvent"), "ram:OccurrenceDateTime",
@@ -228,10 +237,10 @@ def pruefe_xml(xml, art):
     return [t for _, t in alle]
 
 
-def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD):
+def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD, anlagen=()):
     """Erzeugt und prüft beide Formate. Gibt {Dateiname: Inhalt} und Hinweise zurück."""
     pruefe(rechnung, firma, kunde)
-    xr = baue_xml(rechnung, firma, kunde, "xrechnung", vorlage)
+    xr = baue_xml(rechnung, firma, kunde, "xrechnung", vorlage, anlagen)
     zf = baue_xml(rechnung, firma, kunde, "zugferd", vorlage)
     hinweise = pruefe_xml(xr, "xrechnung") + pruefe_xml(zf, "zugferd")
     pdf = facturx.generate_from_binary(
@@ -239,10 +248,14 @@ def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD):
         lang="de-DE",
         # In Deutschland sind XML und PDF zwei Darstellungen derselben Rechnung (BR-HYBRID-11)
         afrelationship="alternative",
+        attachments={name: {"filedata": inhalt, "description": anlage["titel"], "afrelationship": "supplement"}
+                     for name, anlage, inhalt in anlagen},
         pdf_metadata={"author": firma["name"], "title": f"Rechnung {rechnung['nummer']}",
                       "subject": "E-Rechnung", "keywords": "ZUGFeRD"})
     nr = rechnung["nummer"]
-    return {f"{nr}_ZUGFeRD.pdf": pdf, f"{nr}_XRechnung.xml": xr}, hinweise
+    dateien = {f"{nr}_ZUGFeRD.pdf": pdf, f"{nr}_XRechnung.xml": xr}
+    dateien.update({name: inhalt for name, _, inhalt in anlagen})
+    return dateien, hinweise
 
 
 def festschreiben(speicher, rid):
@@ -261,7 +274,9 @@ def festschreiben(speicher, rid):
         raise Fehler("Rechnungs- und Stornonummern haben Formate, die gleiche Nummern erzeugen "
                      "könnten. Bitte unter „Einstellungen“ anpassen.")
     r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year, storno=bool(r.get("storno_zu")))
-    dateien, hinweise = erzeuge(r, firma, kunde, vorlage)
+    belegt = (f"{r['nummer']}_ZUGFeRD.pdf", f"{r['nummer']}_XRechnung.xml", "factur-x.xml")
+    anlagen = anlagenverwaltung.laden(speicher, r, kunde, belegt)
+    dateien, hinweise = erzeuge(r, firma, kunde, vorlage, anlagen)
 
     speicher.pruefe_ordner(r)
     ordner = speicher.ordner_von(r)
@@ -276,6 +291,8 @@ def festschreiben(speicher, rid):
         summen.append(f"{hashlib.sha256(inhalt).hexdigest()}  {name}")
     (ordner / "sha256.txt").write_text("\n".join(summen) + "\n", encoding="utf-8")
 
+    r["anlagen"] = [{"titel": a["titel"], "name": name, "gueltig_bis": a["gueltig_bis"]}
+                    for name, a, _ in anlagen]
     r.update(firma=firma, kunde=kunde, vorlage={k: v for k, v in vorlage.items() if k != "id"})
     daten = json.dumps({x: y for x, y in r.items() if x not in ("id", "nummer")})
     with speicher.db:

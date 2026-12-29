@@ -56,7 +56,7 @@ def sichern(speicher, ziel, zeitpunkt=None):
 def _dateien(speicher):
     """{Name in der Sicherung: Datei}. Angebote und Stornos aus eigenen Ordnern stehen dort, wo sie
     ohne eigene Ordner lägen, damit die Wiederherstellung sie wiederfindet."""
-    paare = [("archiv", speicher.archiv)]
+    paare = [("anlagen", speicher.ordner / "anlagen"), ("archiv", speicher.archiv)]
     paare += [(f"archiv/Angebote/{a['nummer']}", speicher.ordner_von(a))
               for a in speicher.angebote() if a["nummer"]]
     paare += [(f"archiv/{r['nummer']}", speicher.ordner_von(r))
@@ -77,7 +77,7 @@ def wiederherstellen(datei, ziel):
                 raise Fehler("Das ist keine Sicherung von E-Rechnung (daten.db fehlt).")
             for name in namen:  # keine Pfade, die aus dem Zielordner hinausführen
                 teile = PurePosixPath(name).parts
-                if name != "daten.db" and (teile[0] != "archiv" or ".." in teile or ":" in name
+                if name != "daten.db" and (teile[0] not in ("archiv", "anlagen") or ".." in teile or ":" in name
                                            or "\\" in name):
                     raise Fehler(f"Unerwarteter Eintrag in der Sicherung: {name}")
             if z.testzip() is not None:

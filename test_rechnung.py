@@ -15,6 +15,7 @@ import facturx
 from pypdf import PdfReader, PdfWriter
 
 import angebot
+import anlagen
 import erechnung
 import kern
 import pdf
@@ -324,6 +325,53 @@ class Test(unittest.TestCase):
         self.assertEqual(len(pdfs(neu)), 6)
         wieder.db.close()
         neu.db.close()
+
+    def test_anlagen_des_kunden(self):
+        self.sp.firma_speichern(FIRMA)
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        quelle = self.ordner / "Freistellung § 48b.pdf"
+        writer.write(quelle)
+        eintraege = anlagen.uebernehmen(self.sp, [
+            {"titel": "Freistellungsbescheinigung", "name": quelle.name, "quelle": str(quelle)},
+            {"titel": "Alt", "name": quelle.name, "gueltig_bis": "01.01.2000", "quelle": str(quelle)}])
+        kid = self.sp.kunde_speichern({**KUNDE, "anlagen": eintraege})
+        r = kern.neue_rechnung(kid)
+        r["positionen"] = [position()]
+        kunde = self.sp.kunde(kid)
+        self.assertEqual(anlagen.warnungen(self.sp, r, kunde), ["„Alt“ war nur bis 01.01.2000 gültig."])
+        rid = self.sp.rechnung_speichern(r)
+        nr, _ = erechnung.festschreiben(self.sp, rid)  # prüft beide Formate
+        ordner = self.sp.archiv / nr
+        namen = [quelle.name, "Freistellung § 48b_2.pdf"]
+        xml = (ordner / f"{nr}_XRechnung.xml").read_text("utf-8")
+        for name in namen:
+            self.assertTrue((ordner / name).is_file())
+            self.assertIn(f'filename="{name}"', xml)
+        eingebettet = PdfReader(ordner / f"{nr}_ZUGFeRD.pdf").attachments
+        self.assertEqual(sorted(eingebettet), sorted([*namen, "factur-x.xml"]))
+        self.assertEqual(eingebettet[quelle.name][0], quelle.read_bytes())
+        # Änderungen am Kunden wirken nicht zurück
+        self.sp.kunde_speichern({**KUNDE, "id": kid})
+        self.assertEqual(len(self.sp.rechnung(rid)["anlagen"]), 2)
+        self.assertTrue((ordner / namen[0]).is_file())
+        # abgewählt bzw. fehlend
+        r = {**kern.neue_rechnung(kid), "positionen": [position()], "ohne_anlagen": [eintraege[0]["datei"]]}
+        self.assertEqual(anlagen.laden(self.sp, r, {"anlagen": eintraege}), [])  # beide: dieselbe Datei
+        pfad = anlagen.pfad(self.sp, eintraege[0])
+        pfad.write_bytes(b"%PDF-veraendert")
+        r.pop("ohne_anlagen")
+        self.assertIn("fehlt", anlagen.warnungen(self.sp, r, {"anlagen": eintraege})[0])
+        with self.assertRaises(kern.Fehler):
+            anlagen.uebernehmen(self.sp, [{"name": "x.pdf", "quelle": str(ordner / "sha256.txt")}])
+
+    def test_anlagen_in_der_sicherung(self):
+        (self.ordner / "anlagen").mkdir()
+        (self.ordner / "anlagen" / "abc.pdf").write_bytes(b"%PDF-1")
+        ziel = self.ordner / "sicher"
+        ziel.mkdir()
+        sicherung.wiederherstellen(sicherung.sichern(self.sp, ziel), self.ordner / "zurueck")
+        self.assertTrue((self.ordner / "zurueck" / "anlagen" / "abc.pdf").is_file())
 
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))

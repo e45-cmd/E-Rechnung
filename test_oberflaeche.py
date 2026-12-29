@@ -19,6 +19,7 @@ from pypdf import PdfReader
 import app
 import fensterlage
 import kern
+import kundendialog
 import vorlagen
 
 
@@ -208,6 +209,22 @@ class Oberflaeche(unittest.TestCase):
         d.eigenschaft(i, "groesse", "16")
         self.lauf(0.6)
         self.assertEqual(d.sammeln()["bausteine"][i]["groesse"], "16")
+
+    def test_anlage_beim_kunden_und_im_entwurf(self):
+        datei = self.ordner / "Bescheinigung.pdf"
+        datei.write_bytes(b"%PDF-1.4 test")
+        k = kundendialog.KundeDialog(self.app, self.sp.kunden()[0])
+        k.anlage_hinzu(datei)
+        k.titel.set("Freistellung")
+        k.speichern()
+        kunde = self.sp.kunden()[0]
+        self.assertEqual(kunde["anlagen"][0]["titel"], "Freistellung")
+        d = self.entwurf(["A"])
+        self.assertEqual(list(d.anlagenhaken), [kunde["anlagen"][0]["datei"]])
+        d.anlagenhaken[kunde["anlagen"][0]["datei"]].set(False)
+        d.anlagen_geaendert()
+        d.speichern()
+        self.assertEqual(self.sp.rechnung(d.r["id"])["ohne_anlagen"], [kunde["anlagen"][0]["datei"]])
 
     def test_vorschau_folgt_den_eingaben(self):
         d = self.entwurf()

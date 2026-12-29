@@ -4,6 +4,8 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- Beim Kunden lassen sich **PDF-Anlagen** hinterlegen (z. B. Freistellungsbescheinigung nach § 48b),
+  die in ZUGFeRD und XRechnung eingebettet und neben die Rechnung gelegt werden
 - Unter „Speicherorte“ eigene Ordner für **Angebote** und **Stornorechnungen** wählbar; Sicherung,
   Wiederherstellung und Umzug nehmen alle mit
 - Stornorechnungen haben einen **eigenen Nummernkreis** (Vorgabe `ST-{JJJJ}-{NNNN}`), nennen die
