@@ -106,7 +106,7 @@ def _pruefsummen(z, namen):
 
 def hinweis(speicher, heute=None):
     """Text, wenn eine Sicherung fällig ist, sonst leer."""
-    if not any(r["nummer"] for r in speicher.rechnungen()):
+    if not any(r["nummer"] and not r.get("test") for r in speicher.rechnungen()):
         return ""  # noch nichts Aufbewahrungspflichtiges
     letzte = speicher.einstellung("sicherung", {}).get("datum")
     if not letzte:

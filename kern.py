@@ -109,6 +109,8 @@ LAENDER = {
 }
 NUMMERNFORMAT = "RE-{JJJJ}-{NNNN}"
 STORNOFORMAT = "ST-{JJJJ}-{NNNN}"
+TESTFORMAT = "TEST-{JJJJ}-{NNNN}"  # fest: Testrechnungen zählen getrennt und sind löschbar
+TESTHINWEIS = "TESTRECHNUNG – keine gültige Rechnung, bitte nicht bezahlen."
 KU_HINWEIS = "Steuerbefreiung nach § 19 UStG (Kleinunternehmer)"
 
 TELEFON_FELDER = [("telefon", "Telefon Festnetz"), ("mobil", "Telefon Mobil"), ("fax", "Fax")]
@@ -298,7 +300,12 @@ def einzeilig(text):
 def rechnungsstatus(rechnung, bezahlt_am, stornierte, heute=None):
     """stornierte: {Rechnungsnummer: Nummer des festgeschriebenen Stornos}, siehe stornierte_nummern."""
     if not rechnung["nummer"]:
-        return "Entwurf"
+        return "Entwurf (Test)" if rechnung.get("test") else "Entwurf"
+    if rechnung.get("test"):  # zählt nie als offen oder überfällig
+        if rechnung.get("storno_zu"):
+            return f"Test, zu {rechnung['storno_zu']['nummer']}"
+        ersatz = stornierte.get(rechnung["nummer"]) if stornierte else None
+        return f"Test, storniert durch {ersatz}" if ersatz else "Test"
     if rechnung.get("storno_zu"):
         return f"zu {rechnung['storno_zu']['nummer']}"
     if rechnung["nummer"] in stornierte:
@@ -420,6 +427,24 @@ def _archiv_kopieren(paare):
         os.replace(halb, neu)
         if neu.name != "sha256.txt":
             neu.chmod(0o444)
+
+
+def _belegordner_loeschen(ordner):
+    """Entfernt genau die beim Festschreiben abgelegten Dateien; Fremdes bleibt liegen."""
+    liste = ordner / "sha256.txt"
+    try:
+        if not liste.is_file():
+            return
+        namen = [z.partition("  ")[2] for z in liste.read_text(encoding="utf-8").splitlines()]
+        for datei in [*(ordner / n for n in namen if n and Path(n).name == n), liste]:
+            if datei.is_file():
+                datei.chmod(0o666)
+                datei.unlink()
+        if not any(ordner.iterdir()):
+            ordner.rmdir()
+    except OSError as e:
+        raise Fehler(f"Gelöscht, aber nicht alle Dateien ließen sich entfernen (noch geöffnet?):\n"
+                     f"{ordner}\n{e}")
 
 
 def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, stornos=None):
@@ -772,7 +797,52 @@ class Speicher:
         return (self.einstellung("nummernkreis", {}).get("format", NUMMERNFORMAT),
                 self.einstellung("stornokreis", {}).get("format", STORNOFORMAT))
 
+    def naechste_testnummer(self, jahr):
+        """Auch nach dem Löschen wird keine Testnummer erneut vergeben."""
+        davor = f"TEST-{jahr}-"
+        vorhanden = [int(r["nummer"][len(davor):]) for r in self.rechnungen()
+                     if r["nummer"] and r["nummer"].startswith(davor)]
+        bisher = self.einstellung("testzaehler", {}).get(str(jahr), 0)
+        return f"{davor}{max([bisher, *vorhanden]) + 1:04d}"
+
+    def test_verbund(self, rid):
+        """Die Testrechnung samt Storno bzw. Original: sie lassen sich nur zusammen löschen."""
+        r = self.rechnung(rid)
+        if not r["nummer"] or not r.get("test"):
+            raise Fehler("Nur festgeschriebene Testrechnungen lassen sich löschen. Echte Rechnungen "
+                         "sind aufbewahrungspflichtig und werden storniert.")
+        original = (r.get("storno_zu") or {}).get("nummer", r["nummer"])
+        return [x for x in self.rechnungen()
+                if x["nummer"] == original or (x.get("storno_zu") or {}).get("nummer") == original]
+
+    def test_loeschen(self, rid, bestaetigung, grund):
+        betroffen = self.test_verbund(rid)
+        nummer, grund = self.rechnung(rid)["nummer"], grund.strip()
+        if bestaetigung.strip() != nummer:
+            raise Fehler(f"Zur Bestätigung bitte genau {nummer} eintippen.")
+        if not grund:
+            raise Fehler("Bitte eine Begründung angeben.")
+        if any(x["nummer"] and not x.get("test") for x in betroffen):
+            raise Fehler("Zu dieser Testrechnung gehört eine echte Rechnung. Nichts wurde gelöscht.")
+        ordner = []
+        for x in betroffen:
+            if x["nummer"]:
+                self.pruefe_ordner(x)
+                ordner.append(self.ordner_von(x))
+        with self.db:
+            for x in betroffen:
+                self.protokollieren("endgültig entfernt", "Testrechnung" if x["nummer"] else "Rechnung",
+                                    x["nummer"] or f"Entwurf {x['id']}", f"Begründung: {grund}")
+                self.db.execute("DELETE FROM zahlungen WHERE rechnung_id=?", (x["id"],))
+                self.db.execute("DELETE FROM rechnungen WHERE id=?", (x["id"],))
+        for pfad in ordner:
+            _belegordner_loeschen(pfad)
+
     def nummernkreise_speichern(self, kreis, stornoformat):
+        for format in (kreis["format"], stornoformat):
+            if formate_ueberschneiden(format, TESTFORMAT):
+                raise Fehler(f"Das Format {format} könnte Nummern erzeugen, die für Testrechnungen "
+                             "reserviert sind (TEST-…).")
         if formate_ueberschneiden(kreis["format"], stornoformat):
             raise Fehler("Rechnungs- und Stornonummern könnten gleich werden. Bitte die beiden Formate "
                          "unterscheidbar wählen, zum Beispiel durch ein anderes Kürzel.")
@@ -964,7 +1034,9 @@ def rechnung_aktionen(rechnung, rechnungen, bezahlt):
         aktionen = {"oeffnen", "loeschen", "festschreiben"}
     else:
         aktionen = {"oeffnen", "export", "ordner"}
-        if not storno and rechnung["nummer"] not in stornierte_nummern(rechnungen):
+        if rechnung.get("test"):
+            aktionen.add("testloeschen")
+        elif not storno and rechnung["nummer"] not in stornierte_nummern(rechnungen):
             aktionen.add("bezahlt")
         # auch ein Storno-Entwurf zählt: es gibt je Rechnung nur ein Storno
         if not storno and not any((r.get("storno_zu") or {}).get("nummer") == rechnung["nummer"]
@@ -986,7 +1058,7 @@ def pruefe_storno(storno, rechnungen):
     if nummer in stornierte_nummern(rechnungen):
         raise Fehler(f"{nummer} ist bereits storniert.")
     soll = storno_entwurf(original)
-    if any(storno.get(f) != soll[f] for f in ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer")):
+    if bool(storno.get("test")) != bool(soll.get("test")) or any(storno.get(f) != soll[f] for f in ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer")):
         raise Fehler(f"Der Storno-Entwurf weicht von {nummer} ab (Kunde, Leistungsdatum oder "
                      "Positionen).\nBitte den Entwurf löschen und erneut „Stornieren“ wählen.")
 
@@ -999,6 +1071,8 @@ def storno_entwurf(original):
     r["faellig"] = r["datum"]
     r["positionen"] = [{**p, "menge": str(-zahl(p["menge"])).replace(".", ",")}
                        for p in original["positionen"]]
+    if original.get("test"):
+        r["test"] = True
     r["storno_zu"] = {"nummer": original["nummer"], "datum": original["datum"],
                       "firma": original.get("firma"), "vorlage": original.get("vorlage")}
     r["vorlage_id"] = original.get("vorlage_id")

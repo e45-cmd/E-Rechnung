@@ -10,7 +10,7 @@ import facturx
 from lxml import etree
 
 import anlagen as anlagenverwaltung
-from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
+from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, TESTFORMAT, TESTHINWEIS, VORLAGE_STANDARD, Fehler, berechne,
                   datum, euro, formate_ueberschneiden, lohnhinweis, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf, platzhalter
 from regelwerk import Regelwerk
@@ -103,6 +103,8 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
             inhalt = platzhalter(inhalt, rechnung, kunde, euro(s["brutto"]))
         if inhalt:
             _e(_e(doc, "ram:IncludedNote"), "ram:Content", inhalt)
+    if rechnung.get("test"):
+        _e(_e(doc, "ram:IncludedNote"), "ram:Content", TESTHINWEIS)
     if hinweis := lohnhinweis(rechnung, vorlage):
         _e(_e(doc, "ram:IncludedNote"), "ram:Content", hinweis)
 
@@ -273,7 +275,14 @@ def festschreiben(speicher, rid):
     if r.get("storno_zu") and formate_ueberschneiden(*speicher.nummernformate()):
         raise Fehler("Rechnungs- und Stornonummern haben Formate, die gleiche Nummern erzeugen "
                      "könnten. Bitte unter „Einstellungen“ anpassen.")
-    r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year, storno=bool(r.get("storno_zu")))
+    jahr = datum(r["datum"]).year
+    if r.get("test"):
+        if any(formate_ueberschneiden(f, TESTFORMAT) for f in speicher.nummernformate()):
+            raise Fehler("Ein Nummernformat überschneidet sich mit den Testnummern (TEST-…). Bitte "
+                         "unter „Einstellungen“ anpassen.")
+        r["nummer"] = speicher.naechste_testnummer(jahr)
+    else:
+        r["nummer"] = speicher.naechste_nummer(jahr, storno=bool(r.get("storno_zu")))
     belegt = (f"{r['nummer']}_ZUGFeRD.pdf", f"{r['nummer']}_XRechnung.xml", "factur-x.xml")
     anlagen = anlagenverwaltung.laden(speicher, r, kunde, belegt)
     dateien, hinweise = erzeuge(r, firma, kunde, vorlage, anlagen)
@@ -300,7 +309,13 @@ def festschreiben(speicher, rid):
         if storno:
             speicher.protokollieren("storniert", "Rechnung", storno["nummer"], f"Storno {r['nummer']}")
         else:
-            speicher.protokollieren("festgeschrieben", "Rechnung", r["nummer"])
+            speicher.protokollieren("festgeschrieben", "Testrechnung" if r.get("test") else "Rechnung",
+                                    r["nummer"])
+        if r.get("test"):  # in derselben Transaktion: die Nummer ist damit verbraucht
+            zaehler = speicher.einstellung("testzaehler", {})
+            zaehler[str(jahr)] = int(r["nummer"].rsplit("-", 1)[1])
+            speicher.db.execute("INSERT OR REPLACE INTO einstellungen VALUES('testzaehler', ?)",
+                                (json.dumps(zaehler),))
         speicher.db.execute("UPDATE rechnungen SET nummer=?, j=? WHERE id=?",
                             (r["nummer"], daten, rid))
     return r["nummer"], hinweise

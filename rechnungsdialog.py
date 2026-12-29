@@ -154,9 +154,17 @@ class RechnungDialog(Dialog):
         self.notiz.insert("1.0", rechnung["notiz"])
         self.notiz.pack(fill="x")
         self.lohn = tk.BooleanVar(self, value=rechnung.get("lohnhinweis", True))
+        self.test = tk.BooleanVar(self, value=rechnung.get("test", False))
         if not self.angebot:
-            ttk.Checkbutton(unten, text="Markierte Arbeitskosten ausweisen (§ 35a EStG)",
-                            variable=self.lohn, command=self.lohn_geaendert).pack(anchor="w", pady=(4, 0))
+            haken = ttk.Frame(unten)
+            haken.pack(anchor="w", pady=(4, 0))
+            ttk.Checkbutton(haken, text="Markierte Arbeitskosten ausweisen (§ 35a EStG)",
+                            variable=self.lohn, command=self.lohn_geaendert).pack(side="left")
+            test = ttk.Checkbutton(haken, text="Testrechnung (später löschbar)", variable=self.test,
+                                   command=self.test_geaendert)
+            test.pack(side="left", padx=(16, 0))
+            if storno:  # ein Storno ist genau dann ein Test, wenn sein Original einer ist
+                test.state(["disabled"])
         self.anlagenrahmen = ttk.Frame(unten)
         self.anlagenrahmen.pack(fill="x")
         self.anlagen_zeigen()
@@ -182,7 +190,7 @@ class RechnungDialog(Dialog):
     def stand(self):
         offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))
         return (self.kunde.text.get(), self.vorlage.get(), [v.get() for v in self.v.values()],
-                self.texte(), self.lohn.get(), self.r.get("ohne_anlagen", []), [dict(p) for p in self.r["positionen"]], offen)
+                self.texte(), self.lohn.get(), self.test.get(), self.r.get("ohne_anlagen", []), [dict(p) for p in self.r["positionen"]], offen)
 
     def ins_bild_ruecken(self):
         """Beim ersten Öffnen nicht über den rechten oder unteren Bildschirmrand ragen."""
@@ -236,6 +244,13 @@ class RechnungDialog(Dialog):
             self.r["ohne_anlagen"] = ohne
         else:
             self.r.pop("ohne_anlagen", None)
+
+    def test_geaendert(self):
+        if self.test.get():
+            self.r["test"] = True
+        else:
+            self.r.pop("test", None)
+        self.vorschau.aktualisieren()
 
     def lohn_geaendert(self):
         if self.lohn.get():

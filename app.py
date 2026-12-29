@@ -25,6 +25,7 @@ from protokollreiter import protokoll_reiter
 from pruefreiter import pruef_reiter
 from rechnungsdialog import OHNE_ZIEL, RechnungDialog
 from speicherort import beim_start_oeffnen, speicherort_reiter
+from testdialog import TestLoeschenDialog
 from vorlagen import vorlagen_reiter
 
 
@@ -62,7 +63,8 @@ RECHNUNG_AKTIONEN = {
     "Öffnen": "oeffnen", "Entwurf löschen": "loeschen", "Festschreiben": "festschreiben",
     "Stornieren": "stornieren", "Duplizieren": "duplizieren", "Als bezahlt markieren…": "bezahlt",
     "Zahlung zurücknehmen": "zuruecknehmen", "ZUGFeRD-PDF speichern…": "export",
-    "XRechnung speichern…": "export", "Archivordner öffnen": "ordner"}
+    "XRechnung speichern…": "export", "Archivordner öffnen": "ordner",
+    "Testrechnung löschen…": "testloeschen"}
 
 
 class App(tk.Tk):
@@ -112,7 +114,8 @@ class App(tk.Tk):
             self.rtab, ("Öffnen", self.oeffnen), ("Duplizieren", self.duplizieren),
             ("Festschreiben", self.abschliessen), ("Entwurf löschen", self.loeschen),
             ("Stornieren", self.storno), None, ("Als bezahlt markieren…", self.bezahlt),
-            ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen), None,
+            ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen),
+            ("Testrechnung löschen…", self.test_loeschen), None,
             ("ZUGFeRD-PDF speichern…", lambda: self.export("_ZUGFeRD.pdf")),
             ("XRechnung speichern…", lambda: self.export("_XRechnung.xml")),
             ("Archivordner öffnen", self.ordner))
@@ -121,7 +124,8 @@ class App(tk.Tk):
         zahlung = ttk.Frame(r)
         zahlung.pack(fill="x", pady=(0, 8))
         zahlknoepfe = knoepfe(zahlung, ("Als bezahlt markieren…", self.bezahlt),
-                              ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen))
+                              ("Zahlung zurücknehmen", self.zahlung_zuruecknehmen),
+                              ("Testrechnung löschen…", self.test_loeschen))
         zahlknoepfe.pack(side="left")
         self.offen = ttk.Label(zahlung, font=("Segoe UI", 10, "bold"))
         self.offen.pack(side="right")
@@ -280,6 +284,9 @@ class App(tk.Tk):
         warnungen = anlagen.warnungen(self.speicher, r, self.speicher.kunde(r["kunde_id"]))
         frage = ("Nummer vergeben und Rechnung festschreiben?\n"
                  "Danach sind Änderungen nur noch über ein Storno möglich.")
+        if r.get("test"):
+            frage = ("Als TESTRECHNUNG festschreiben?\nSie ist keine gültige Rechnung, bekommt eine "
+                     "TEST-Nummer und lässt sich später löschen.")
         if warnungen:
             frage = "Achtung, Anlagen:\n• " + "\n• ".join(warnungen) + "\n\n" + frage
         if not messagebox.askyesno("Festschreiben", frage, parent=fenster,
@@ -312,6 +319,9 @@ class App(tk.Tk):
                 "Zahlung zurücknehmen", f"{r['nummer']} wieder als offen führen?"):
             self.speicher.zahlung_speichern(r["id"], None)
             self.laden()
+
+    def test_loeschen(self):
+        TestLoeschenDialog(self, self.gewaehlt()["id"])
 
     def angebot_erstellen(self, aid, fenster):
         if not messagebox.askyesno(

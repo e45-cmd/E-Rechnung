@@ -4,6 +4,8 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- **Testrechnungen**: mit Haken im Entwurf festschreiben; eigene Nummern (`TEST-…`), deutlich
+  gekennzeichnet, nicht in den offenen Beträgen und als einzige Rechnungen endgültig löschbar
 - Beim Kunden lassen sich **PDF-Anlagen** hinterlegen (z. B. Freistellungsbescheinigung nach § 48b),
   die in ZUGFeRD und XRechnung eingebettet und neben die Rechnung gelegt werden
 - Unter „Speicherorte“ eigene Ordner für **Angebote** und **Stornorechnungen** wählbar; Sicherung,

@@ -373,6 +373,45 @@ class Test(unittest.TestCase):
         sicherung.wiederherstellen(sicherung.sichern(self.sp, ziel), self.ordner / "zurueck")
         self.assertTrue((self.ordner / "zurueck" / "anlagen" / "abc.pdf").is_file())
 
+    def test_testrechnungen_sind_getrennt_und_loeschbar(self):
+        jahr = date.today().year
+        rid, nr, echt = self.lauf([position()])
+        kid = self.sp.rechnung(rid)["kunde_id"]
+
+        def test_fest():
+            tid = self.sp.rechnung_speichern({**kern.neue_rechnung(kid), "positionen": [position()], "test": True})
+            return tid, erechnung.festschreiben(self.sp, tid)[0]
+
+        tid, tnr = test_fest()  # prüft beide Formate
+        self.assertEqual(tnr, f"TEST-{jahr}-0001")
+        self.assertEqual(self.sp.naechste_nummer(jahr), f"RE-{jahr}-0002")
+        ordner = self.sp.archiv / tnr
+        self.assertIn(kern.TESTHINWEIS, (ordner / f"{tnr}_XRechnung.xml").read_text("utf-8"))
+        self.assertIn("TEST", PdfReader(ordner / f"{tnr}_ZUGFeRD.pdf").pages[0].extract_text())
+        self.assertEqual(kern.rechnungsstatus(self.sp.rechnung(tid), None, {}, date(2099, 1, 1)), "Test")
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(tid)))
+        snr, _ = erechnung.festschreiben(self.sp, sid)
+        self.assertEqual(snr, f"TEST-{jahr}-0002")
+
+        for wer, was, grund in ((rid, nr, "x"), (tid, "falsch", "x"), (tid, tnr, " ")):
+            with self.assertRaises(kern.Fehler):
+                self.sp.test_loeschen(wer, was, grund)
+        self.assertEqual(len(self.sp.rechnungen()), 3)  # Abbrechen ändert nichts
+        fremd = ordner / "eigene-notiz.txt"
+        fremd.write_text("bleibt")
+        self.sp.test_loeschen(sid, snr, "Probelauf")  # Original und Storno zusammen
+        self.assertEqual([r["nummer"] for r in self.sp.rechnungen()], [nr])
+        self.assertEqual(list(ordner.iterdir()), [fremd])
+        self.assertFalse((self.sp.archiv / snr).exists())
+        self.assertTrue((echt / f"{nr}_ZUGFeRD.pdf").is_file())
+        entfernt = [z for z in protokoll.eintraege(self.sp.db) if z[2] == "endgültig entfernt"]
+        self.assertEqual(sorted(z[4] for z in entfernt), [tnr, snr])
+        self.assertIn("Probelauf", entfernt[0][5])
+        self.assertIsNone(protokoll.pruefen(self.sp.db))
+        self.assertEqual(test_fest()[1], f"TEST-{jahr}-0003")  # nie neu vergeben
+        with self.assertRaises(kern.Fehler):
+            self.sp.nummernkreise_speichern({"format": "TEST-{JJJJ}-{NNNN}", "start": 1}, kern.STORNOFORMAT)
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))

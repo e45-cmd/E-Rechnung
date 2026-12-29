@@ -9,6 +9,8 @@ Diese Regeln gehen jedem Wunsch nach Tempo oder Komfort vor.
 
 1. **Festgeschriebene Rechnungen sind unveränderlich.** Korrekturen laufen über ein Storno.
    Archivdateien werden nie überschrieben, Rechnungsnummern nie doppelt vergeben.
+   Einzige Ausnahme: ausdrücklich als Test festgeschriebene Rechnungen (eigene `TEST-`Nummern)
+   lassen sich mit Begründung im Protokoll löschen; ihre Nummern bleiben verbraucht.
 2. **Keine ungültige E-Rechnung.** Festschreiben gelingt nur, wenn XML-Schema und
    Geschäftsregeln bestehen. Sonst bleibt der Entwurf ohne Nummer.
 3. **Vorhandene Daten bleiben lesbar.** Jede Änderung muss mit der bestehenden Datenbank
@@ -27,7 +29,7 @@ Diese Regeln gehen jedem Wunsch nach Tempo oder Komfort vor.
 |---|---|---|
 | Fachlogik | `kern.py` (Daten, Prüfung, Rechnen), `erechnung.py` (XML, Festschreiben), `pdf.py`, `pruefung.py`, `regelwerk.py` (Prüfregeln auswerten), `protokoll.py`, `anlagen.py`, `angebot.py`, `sicherung.py`, `update.py` | **kein** tkinter importieren |
 | Gemeinsame Bausteine der Oberfläche | `dialoge.py`, `auswahlfeld.py`, `datumsfeld.py`, `vorschau.py`, `fensterlage.py` | keine Fachregeln enthalten |
-| Reiter und Dialoge | `app.py`, `artikel.py`, `vorlagen.py`, `pruefreiter.py`, `speicherort.py`, `baukasten.py`, `angebotsreiter.py`, `einstellungsreiter.py`, `protokollreiter.py`, `rechnungsdialog.py`, `kundendialog.py`, `info.py` | Fachlogik aufrufen, nicht nachbauen |
+| Reiter und Dialoge | `app.py`, `artikel.py`, `vorlagen.py`, `pruefreiter.py`, `speicherort.py`, `baukasten.py`, `angebotsreiter.py`, `einstellungsreiter.py`, `protokollreiter.py`, `rechnungsdialog.py`, `testdialog.py`, `kundendialog.py`, `info.py` | Fachlogik aufrufen, nicht nachbauen |
 
 * Eine Regel (z. B. „Kundennummer ist einmalig“) gehört in die Fachlogik, nicht in den Dialog.
 * Jede Änderung an Daten schreibt in derselben Transaktion einen Eintrag ins Änderungsprotokoll

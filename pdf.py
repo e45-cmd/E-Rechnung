@@ -64,6 +64,16 @@ class _PDF(FPDF):
         self.gedruckt.append(str(kwargs.get("text", args[2] if len(args) > 2 else "")))
         return super().multi_cell(*args, **kwargs)
 
+    test = False
+
+    def header(self):
+        if self.test:  # Wasserzeichen unter dem Inhalt, auf jeder Seite
+            self.set_text_color(240, 190, 190)
+            with self.rotation(45, 105, 148):
+                for text, groesse, y in (("TEST", 120, 148), ("keine gültige Rechnung", 34, 168)):
+                    self.set_font("Text", "B", groesse)
+                    self.text(105 - self.get_string_width(text) / 2, y, text)
+
     def footer(self):
         self.set_font("Text", "", 8)
         self.set_text_color(90)
@@ -121,6 +131,7 @@ def baue_pdf(rechnung, firma, kunde, v, info=None):
     else:
         pdf.spalten = fusszeile_bank(firma) if klassisch else fusszeile_automatisch(firma)
     pdf.fuss_linie = v["fusslinie"]
+    pdf.test = bool(rechnung.get("test"))
     pdf.add_page()
     pdf.set_font("Text", "", 8)
     breite = pdf.epw / len(pdf.spalten)

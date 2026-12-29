@@ -18,7 +18,9 @@ from pypdf import PdfReader
 
 import app
 import fensterlage
+import erechnung
 import kern
+import testdialog
 import kundendialog
 import vorlagen
 
@@ -225,6 +227,26 @@ class Oberflaeche(unittest.TestCase):
         d.anlagen_geaendert()
         d.speichern()
         self.assertEqual(self.sp.rechnung(d.r["id"])["ohne_anlagen"], [kunde["anlagen"][0]["datei"]])
+
+    def test_testrechnung_anlegen_und_loeschen(self):
+        self.sp.firma_speichern(vorlagen.MUSTERFIRMA)
+        d = self.entwurf(["A"])
+        d.test.set(True)
+        d.test_geaendert()
+        d.speichern()
+        rid = d.r["id"]
+        erechnung.festschreiben(self.sp, rid)
+        self.app.laden()
+        self.app.rtab.selection_set(str(rid))
+        self.app.test_loeschen()
+        self.lauf(0.4)
+        dialog = next(w for w in self.app.winfo_children() if isinstance(w, testdialog.TestLoeschenDialog))
+        self.assertIn("disabled", dialog.knopf.state())
+        dialog.bestaetigung.set(dialog.nummer)
+        dialog.grund.set("Probe")
+        self.assertNotIn("disabled", dialog.knopf.state())
+        dialog.loeschen()
+        self.assertEqual(self.sp.rechnungen(), [])
 
     def test_vorschau_folgt_den_eingaben(self):
         d = self.entwurf()

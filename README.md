@@ -15,6 +15,8 @@ Werbung.
 - **Kunden- und Artikellisten** mit Suche
 - **Eigene Vorlagen** mit Logo, Texten und Fußzeile; Bausteine per Maus anordnen, Schriftgröße
   8 bis 14 und je Baustein abweichend; eigene Vorlagen für Angebot und Storno
+- **Testrechnungen** zum Ausprobieren: eigene `TEST-`Nummern, Wasserzeichen, wieder löschbar.
+  Echte Rechnungen lassen sich nie löschen, nur stornieren
 - **Anlagen je Kunde** (PDF), z. B. eine Freistellungsbescheinigung: in jede Rechnung eingebettet,
   mit Warnung, wenn sie abgelaufen ist oder fehlt
 - **Speicherorte** für Datenbank, Rechnungen, Angebote und Stornos getrennt wählbar
