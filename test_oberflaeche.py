@@ -20,6 +20,7 @@ import angebot
 import app
 import fensterlage
 import erechnung
+import formatfelder
 import kern
 import testdialog
 import kundendialog
@@ -586,16 +587,42 @@ class Oberflaeche(unittest.TestCase):
         self.lauf()
         self.assertEqual((d.bausteine()[i]["x"], d.bausteine()[i]["b"]), (35, 91))
 
-    def test_neue_vorlage_uebernimmt_stilvorgaben(self):
-        self.assertEqual([k.cget("text") for k in self.app.vtab.master.winfo_children()[0].winfo_children()
-                          ].count("Neue Vorlage"), 1)
+    def test_firmendaten_der_vorlage_sind_ohne_haken_grau(self):
+        self.sp.firma_speichern({**vorlagen.MUSTERFIRMA, "name": "Standard GmbH"})
         d = self.vorlage_dialog()
-        d.var["stil"].set("klassisch")
+        feld = d.firmenfelder[0]
+        self.assertIn("disabled", feld.state())
+        self.assertEqual(d.fv["name"].get(), "Standard GmbH")
+        d.var["eigene_firma"].set(True)
+        d.firma_umschalten()
+        self.assertNotIn("disabled", feld.state())
+        d.fv["name"].set("Zweitfirma")
+        d.var["eigene_firma"].set(False)
+        d.firma_umschalten()
+        self.assertEqual(d.fv["name"].get(), "Standard GmbH")
+        self.assertEqual(d.sammeln()["firma"]["name"], "Zweitfirma")  # bleibt gemerkt
+        d.var["eigene_firma"].set(True)
+        d.firma_umschalten()
+        self.assertEqual(d.fv["name"].get(), "Zweitfirma")
+        d.destroy()
+
+    def test_gestaltung_von_baustein_und_textbereich(self):
+        d = self.vorlage_dialog()
+        i = next(n for n, b in enumerate(d.bausteine()) if b["typ"] == "anschrift")
+        d.vorschau.waehlen(i)
+        felder = next(w for w in d.eigenschaften.winfo_children()
+                      if isinstance(w, formatfelder.Formatfelder))
+        felder.setzen("fett", "Ja")
+        felder.farbe_setzen("#aa2200")
+        d.bereich.current(list(kern.TEXTBEREICHE).index("summen"))
+        d.bereich_zeigen()
+        d.bereichsrahmen.winfo_children()[0].setzen("schrift", "Arial")
         self.lauf(1.2)
-        self.assertIn("kontakt", [b["typ"] for b in d.bausteine()])
         v = d.sammeln()
-        for schluessel in ("farbe", "logo_position", "einleitung", "schriftgroesse"):
-            self.assertEqual(v[schluessel], kern.VORLAGE_KLASSISCH[schluessel], schluessel)
+        self.assertEqual((v["bausteine"][i]["fett"], v["bausteine"][i]["farbe"]), (True, "#aa2200"))
+        self.assertEqual(v["stile"], {"summen": {"schrift": "Arial"}})
+        felder.setzen("fett", "Standard")
+        self.assertNotIn("fett", d.bausteine()[i])
         d.destroy()
 
     def test_firma_braucht_nur_den_namen(self):

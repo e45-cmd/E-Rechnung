@@ -19,7 +19,8 @@ Werbung.
   Echte Rechnungen lassen sich nie löschen, nur stornieren
 - **Anlagen je Kunde** (PDF), z. B. eine Freistellungsbescheinigung: in jede Rechnung eingebettet,
   mit Warnung, wenn sie abgelaufen ist oder fehlt
-- **Speicherorte** für Datenbank, Rechnungen, Angebote und Stornos getrennt wählbar
+- **Speicherorte** für Datenbank, Rechnungen, Angebote und Stornos getrennt wählbar, Daten kopieren
+  oder verschieben
 - **Angebote** mit eigenem Nummernkreis, in eine Rechnung umwandelbar; die Rechnung nennt das Angebot
 - **Stornorechnungen** mit eigenem Nummernkreis und Bezug auf die Originalrechnung
 - **Zahlungsziel** 7, 14, 30 Tage, eigenes Datum oder ohne Zahlungsziel („Zahlbar ohne Abzug.“);
@@ -83,21 +84,31 @@ Kunden Land und USt-IdNr. ein. Warenlieferungen sind damit nicht abgedeckt.
 **Vorlagen.** Jede Vorlage besteht aus Bausteinen (Logo, Anschriften, Angaben, Überschrift, eigene
 Textfelder), die du in der Vorschau ziehst oder über Zahlen und Pfeiltasten einstellst.
 Hilfslinien zeigen, womit sie bündig sind. Positionen und Summen folgen ab der gestrichelten Linie.
-Solange du nichts verschiebst, richtet sich die Anordnung nach Stil und Inhalt.
+Solange du nichts verschiebst, richtet sich die Anordnung nach dem Inhalt.
 
-**Angebote** erhalten eigene Nummern (AN-JJJJ-NNNN). Das Format der Rechnungsnummern und die nächste
-laufende Nummer stellst du im Reiter **Einstellungen** ein.
+**Gestaltung.** Jeder Baustein und jeder Textbereich (Fließtext, Tabellenkopf, Positionen, Summen,
+Gesamtbetrag, Fußzeile) hat eigene Schriftart, Größe, Farbe, Fett, Kursiv, Unterstrichen und
+Großbuchstaben, die meisten auch eine eigene Ausrichtung. Zur Wahl stehen die Schriften, die Windows
+auf deinem Rechner mitbringt. Die Spalten der Tabelle bleiben fest ausgerichtet.
+
+**Nummernkreise.** Rechnungen, Stornos und Angebote zählen getrennt. Format und nächste laufende
+Nummer stellst du je Kreis unter **Einstellungen** → *Nummern und Sicherung* ein.
+
+**Prüfen.** Der Bericht listet auf, welche Regeln geprüft wurden, welche nicht angewendet wurden und
+was du selbst ansehen musst. „Bestanden“ heißt: Aufbau und Rechenregeln stimmen, nicht: die Rechnung
+ist inhaltlich richtig.
 
 **Zahlungen** lassen sich nur vollständig vermerken, keine Teilzahlungen.
 
 ## Deine Daten
 
 Datenbank und Rechnungen liegen unter `%APPDATA%\E-Rechnung`. Gibt es im Programmordner einen Ordner
-`daten` (so bei früheren Versionen aus dem Quellcode), bleibt er in Gebrauch. Im Reiter
-**Speicherorte** kannst du beides an andere Orte legen; liegt dort noch keine Datenbank, werden die
-Daten kopiert und der alte Stand bleibt liegen.
+`daten` (so bei früheren Versionen aus dem Quellcode), bleibt er in Gebrauch. Unter **Einstellungen**
+→ *Speicherorte* kannst du beides an andere Orte legen. Liegt dort noch keine Datenbank, wählst du
+zwischen *Kopieren* (der alte Stand bleibt liegen) und *Verschieben* (die Daten des Programms werden
+am alten Ort entfernt, andere Dateien nie).
 
-- **Sichere regelmäßig**: Reiter **Einstellungen** → *Jetzt sichern*. *Wiederherstellen* entpackt
+- **Sichere regelmäßig**: **Einstellungen** → *Nummern und Sicherung* → *Jetzt sichern*. *Wiederherstellen* entpackt
   in einen leeren Ordner und überschreibt nichts.
 - Die Datenbank ist **nicht verschlüsselt**.
 - Öffne dieselbe Datenbank nie auf zwei Rechnern gleichzeitig (Cloud-Ordner, Netzlaufwerk).
@@ -105,7 +116,7 @@ Daten kopiert und der alte Stand bleibt liegen.
 
 ## Updates
 
-Reiter **Info** → *Nach Updates suchen*. Gibt es eine neue Version, lädt das Programm sie nach
+**Einstellungen** → *Info und Updates* → *Nach Updates suchen*. Gibt es eine neue Version, lädt das Programm sie nach
 deiner Zustimmung von GitHub, prüft Prüfsumme und Selbsttest, ersetzt die Programmdateien und
 startet neu. Deine Daten und deine Verknüpfung bleiben. Von selbst sucht das Programm nicht nach
 Updates. Ein Ordner, den du mit Git geklont hast, wird nicht überschrieben (`git pull`).

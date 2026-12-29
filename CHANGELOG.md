@@ -2,6 +2,22 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.2.0 – 29.12.2026
+
+- **Vorlagen frei gestalten:** je Baustein und Textbereich Schriftart, Größe, Farbe, Fett, Kursiv,
+  Unterstrichen, Großbuchstaben und Ausrichtung; dazu eine allgemeine Textfarbe und der Tabellenstil
+  „ohne Linien“
+- **14 Schriftarten** (die von Windows mitgebrachten) statt 6
+- Die Stile „modern“ und „klassisch“ **entfallen**: Alle Vorlagen haben dieselben Möglichkeiten.
+  Bisher klassische Vorlagen behalten Schrift, Farben, Texte und selbst angeordnete Bausteine,
+  zeigen die Positionen aber als Tabelle; bitte einmal in der Vorschau ansehen
+- Ohne Haken „eigene Firmendaten“ sind die Felder einer Vorlage grau und zeigen „Meine Firma“
+- Auch für **Storno- und Angebotsnummern** lässt sich die nächste laufende Nummer angeben
+- „Speicherorte“ und „Info“ liegen jetzt unter **Einstellungen**
+- Beim Ändern der Speicherorte wahlweise **Kopieren oder Verschieben**
+- Der **Prüfbericht** nennt, was geprüft wurde, mit welchem Regelstand, und was nicht
+- Rückfragen haben **deutsche Knöpfe** (Ja/Nein statt Yes/No)
+
 ## 1.1.0 – 29.12.2026
 
 - **Angebote** haben einen einstellbaren Nummernkreis (Vorgabe `AN-{JJJJ}-{NNNN}`); eine Rechnung kann

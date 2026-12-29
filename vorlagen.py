@@ -10,6 +10,7 @@ import kern
 import pdf
 from baukasten import Baukasten
 from dialoge import Dialog, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl, tabelle
+from formatfelder import Formatfelder
 import meldung as messagebox
 
 MUSTERFIRMA = {"name": "Ihre Firma GmbH", "strasse": "Musterstraße 1", "plz": "12345",
@@ -49,8 +50,6 @@ class VorlageDialog(Dialog):
     def __init__(self, app, vorlage):
         super().__init__(app, f"Vorlage für {kern.VORLAGEN_ARTEN[vorlage.get('art', 'rechnung')]}")
         self.vorlage = copy.deepcopy(vorlage)
-        if self.vorlage["stil"] == "frei":  # früherer eigener Stil: heute hat jede Vorlage Bausteine
-            self.vorlage["stil"] = "modern"
         v, f = self.vorlage, self.rahmen
         self.var = {}
 
@@ -103,21 +102,29 @@ class VorlageDialog(Dialog):
                 row=z, column=1, sticky="w", pady=3)
             z += 1
 
-        zeile(layout, "Stil", wahl(layout, "stil", ["modern", "klassisch"]))
-        zeile(layout, "Schriftart", wahl(layout, "schrift", list(pdf.SCHRIFTEN)))
+        schriften = pdf.vorhandene_schriften()
+        zeile(layout, "Schriftart", wahl(layout, "schrift", schriften))
         zeile(layout, "Schriftgröße", wahl(layout, "schriftgroesse", list(kern.SCHRIFTGROESSEN)))
-        farbzeile = ttk.Frame(layout)
-        self.farbfeld = tk.Label(farbzeile, width=4, bg=v["farbe"], relief="solid", borderwidth=1)
-        self.farbfeld.pack(side="left", padx=(0, 8))
-        ttk.Button(farbzeile, text="Wählen…", command=self.farbe).pack(side="left")
-        zeile(layout, "Akzentfarbe", farbzeile)
+        for schluessel, titel in (("textfarbe", "Textfarbe"), ("farbe", "Akzentfarbe")):
+            zeile(layout, titel, self.farbwahl(layout, schluessel))
         zeile(layout, "Seitenrand (mm)", wahl(layout, "rand", ["15", "20", "25"]))
-        zeile(layout, "Tabellenstil", wahl(layout, "tabellenstil", ["linien", "gestreift"]))
+        zeile(layout, "Tabellenstil", wahl(layout, "tabellenstil", ["linien", "gestreift", "ohne Linien"]))
         haken(layout, "spalte_pos", "Positionsnummern anzeigen")
-        ttk.Label(layout, foreground="gray", wraplength=420, text="Der Stil bestimmt Schreibweise "
-                  "und Ausgangsanordnung. „klassisch“ listet die Positionen ohne Tabelle, Tabellenstil "
-                  "und Positionsnummern gelten dort nicht.").grid(row=z, column=0, columnspan=2,
-                                                                   sticky="w", pady=(6, 0))
+
+        ttk.Separator(layout).grid(row=z, column=0, columnspan=2, sticky="ew", pady=8)
+        z += 1
+        self.bereich = ttk.Combobox(layout, state="readonly", width=38,
+                                    values=list(kern.TEXTBEREICHE.values()))
+        self.bereich.current(0)
+        self.bereich.bind("<<ComboboxSelected>>", self.bereich_zeigen)
+        zeile(layout, "Textbereich", self.bereich)
+        self.bereichsrahmen = ttk.Frame(layout)
+        self.bereichsrahmen.grid(row=z, column=0, columnspan=2, sticky="w")
+        self.bereich_zeigen()
+        z += 1
+        ttk.Label(layout, foreground="gray", wraplength=520, text="Firmenname, Anschrift, Angaben, "
+                  "Überschrift und eigene Texte gestaltest du unter „Bausteine“.").grid(
+            row=z, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         self.baukasten_aufbauen(bausteine)
 
@@ -130,14 +137,15 @@ class VorlageDialog(Dialog):
 
         z = 0
         zeile(texte, "Überschrift", ttk.Entry(texte, textvariable=self.neu("titel"), width=40))
-        zeile(texte, "Unterzeile (klassisch)", ttk.Entry(texte, textvariable=self.neu("unterzeile"), width=40))
+        zeile(texte, "Unter dem Firmennamen", ttk.Entry(texte, textvariable=self.neu("unterzeile"), width=40))
         self.felder = {}
-        for schluessel, titel in (("leistungen", "Leistungsangebot\nim Kopf (klassisch)"),
+        for schluessel, titel in (("leistungen", "Leistungsangebot\nim Kopf"),
                                   ("einleitung", "Einleitung"), ("schlusstext", "Schlusstext"),
                                   ("lohnhinweis", "Arbeitskosten-\nHinweis (§ 35a)")):
             self.felder[schluessel] = self.textfeld(texte, v[schluessel], 56, 4)
             zeile(texte, titel, self.felder[schluessel])
         ttk.Label(texte, text="Platzhalter: {nummer} {datum} {faellig} {betrag} {kunde}\n"
+                  "in der Überschrift: {nummer} (fehlt er, steht die Nummer dahinter)\n"
                   "im Arbeitskosten-Hinweis: {lohn_netto} {lohn_ust} {lohn_brutto}").grid(
             row=z, column=1, sticky="w")
 
@@ -153,15 +161,21 @@ class VorlageDialog(Dialog):
         ttk.Checkbutton(fuss, text="Trennlinie", variable=self.neu("fusslinie")).grid(
             row=3, column=0, sticky="w", pady=6)
 
-        ttk.Checkbutton(firma, text="Diese Vorlage hat eigene Firmendaten",
-                        variable=self.neu("eigene_firma")).grid(row=0, column=0, columnspan=2, sticky="w")
-        daten = v["firma"] or app.speicher.firma()
+        ttk.Checkbutton(firma, text="Diese Vorlage hat eigene Firmendaten", variable=self.neu("eigene_firma"),
+                        command=self.firma_umschalten).grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(firma, foreground="gray", wraplength=520, text="Ohne Haken gelten die Angaben aus "
+                  "„Meine Firma“, sie werden hier nur angezeigt.").grid(row=1, column=0, sticky="w")
         innen = ttk.Frame(firma)
-        innen.grid(row=1, column=0, columnspan=2, sticky="w", pady=6)
-        self.fv = formular(innen, kern.FIRMA_FELDER, daten)
-        self.ku = tk.BooleanVar(value=daten.get("kleinunternehmer", False))
+        innen.grid(row=2, column=0, columnspan=2, sticky="w", pady=6)
+        standard = app.speicher.firma()
+        self.eigene_daten = dict(v["firma"] or standard)
+        self.fv = formular(innen, kern.FIRMA_FELDER, self.eigene_daten if v["eigene_firma"] else standard)
+        self.ku = tk.BooleanVar(self, value=(self.eigene_daten if v["eigene_firma"] else standard).get(
+            "kleinunternehmer", False))
         ttk.Checkbutton(innen, text="Kleinunternehmer nach § 19 UStG", variable=self.ku).grid(
             row=len(kern.FIRMA_FELDER), column=1, sticky="w")
+        self.firmenfelder = [w for w in innen.winfo_children() if not isinstance(w, ttk.Label)]
+        self.firma_sperren()
 
         knoepfe(f, ("PDF öffnen", self.pdf_oeffnen), ("Speichern", self.speichern)).pack(anchor="e")
 
@@ -171,8 +185,6 @@ class VorlageDialog(Dialog):
         for feld in [*self.felder.values(), *self.spalten]:
             for ereignis in ("<KeyRelease>", "<<Paste>>", "<<Cut>>"):
                 feld.bind(ereignis, self.vorschau.aktualisieren, add="+")
-        self.stil_davor = v["stil"]
-        self.var["stil"].trace_add("write", self.stil_geaendert)
         self.stand_merken()
         self.vorschau.aktualisieren()
         if not self.lage_gemerkt:
@@ -190,6 +202,8 @@ class VorlageDialog(Dialog):
                   "Pfeiltasten verschieben, Umschalt + Pfeiltasten ändern die Größe (je 1 mm)."
                   ).pack(anchor="w", pady=(0, 8))
         knoepfe(seite, ("Textfeld hinzufügen", self.textfeld_hinzu),
+                ("Telefon/E-Mail", lambda: self.block_hinzu("kontakt")),
+                ("Leistungsangebot", lambda: self.block_hinzu("leistungen")),
                 ("Anordnung zurücksetzen", self.zuruecksetzen)).pack(anchor="w")
         ttk.Label(seite, text="Baustein zum Einstellen").pack(anchor="w", pady=(10, 0))
         self.bausteinwahl = ttk.Combobox(seite, state="readonly", width=34)
@@ -261,25 +275,13 @@ class VorlageDialog(Dialog):
             box.pack(side="left")
             box.bind("<<ComboboxSelected>>", lambda _: self.eigenschaft(i, schluessel, box.get()))
 
-        if typ not in ("logo", "positionen"):
-            zeile = ttk.Frame(self.eigenschaften)
-            zeile.pack(anchor="w", pady=2)
-            ttk.Label(zeile, text="Schriftgröße", width=12).pack(side="left")
-            groesse = ttk.Combobox(zeile, state="readonly", width=12,
-                                   values=[WIE_VORLAGE, *kern.BAUSTEIN_GROESSEN])
-            groesse.set(b.get("groesse") or WIE_VORLAGE)
-            groesse.pack(side="left")
-            groesse.bind("<<ComboboxSelected>>", lambda _: self.eigenschaft(
-                i, "groesse", "" if groesse.get() == WIE_VORLAGE else groesse.get()))
-        if typ not in ("angaben", "positionen"):
+        if typ == "logo":
             auswahl("Waagerecht", "ausrichtung", ["links", "mitte", "rechts"], "links")
-        if typ not in ("logo", "positionen"):
+        elif typ != "positionen":
+            Formatfelder(self.eigenschaften, b, self.gestaltet).pack(anchor="w", pady=(4, 2))
             auswahl("Senkrecht", "senkrecht", ["oben", "mitte", "unten"], "oben")
         if typ == "text":
-            fett = tk.BooleanVar(self, value=b.get("fett", False))
-            ttk.Checkbutton(self.eigenschaften, text="Fett", variable=fett,
-                            command=lambda: self.eigenschaft(i, "fett", fett.get())).pack(anchor="w")
-            feld = self.textfeld(self.eigenschaften, b.get("text", ""), 56, 4)
+            feld = self.textfeld(self.eigenschaften, b.get("text", ""), 56, 3)
             feld.pack(anchor="w")
             uebernehmen = lambda: self.eigenschaft(i, "text", feld.get("1.0", "end").strip())
             feld.bind("<KeyRelease>", lambda _: uebernehmen())
@@ -329,7 +331,17 @@ class VorlageDialog(Dialog):
         self.festhalten()
         self.vorschau.aktualisieren()
 
-    def textfeld_hinzu(self):
+    def gestaltet(self):
+        self.festhalten()
+        self.vorschau.aktualisieren()
+
+    def block_hinzu(self, typ):
+        """Leistungsangebot bzw. Telefon und E-Mail als eigener Baustein."""
+        if any(b["typ"] == typ for b in self.bausteine()):
+            raise kern.Fehler(f"„{kern.BAUSTEIN_NAMEN[typ]}“ gibt es schon.")
+        self.textfeld_hinzu(typ)
+
+    def textfeld_hinzu(self, typ="text"):
         bausteine = self.bausteine()
         # Unter den untersten Baustein, damit nichts verdeckt wird; die Positionen rücken mit
         linie = next(b for b in bausteine if b["typ"] == "positionen")
@@ -337,8 +349,10 @@ class VorlageDialog(Dialog):
                     default=5)
         y = min(round(unten) + 2, 220)
         linie["y"] = max(linie["y"], y + 8)
-        bausteine.append({"typ": "text", "x": 20, "y": y, "b": 80,
-                          "text": "Neuer Text", "fett": False, "ausrichtung": "links"})
+        neu = {"typ": typ, "x": 20, "y": y, "b": 80, "ausrichtung": "links"}
+        if typ == "text":
+            neu["text"] = "Neuer Text"
+        bausteine.append(neu)
         self.festhalten()
         self.vorschau.waehlen(len(bausteine) - 1)
         self.vorschau.aktualisieren()
@@ -365,32 +379,6 @@ class VorlageDialog(Dialog):
             self.destroy()
             VorlageDialog(app, neue_vorlage(app.speicher, art))
 
-    def stilvorgaben(self):
-        """Neue Vorlage: Werte, die noch der Vorgabe des bisherigen Stils entsprechen, ziehen mit."""
-        vorgaben = {"klassisch": kern.VORLAGE_KLASSISCH}
-        alt = vorgaben.get(self.stil_davor, kern.VORLAGE_STANDARD)
-        self.stil_davor = self.var["stil"].get()
-        neu = vorgaben.get(self.stil_davor, kern.VORLAGE_STANDARD)
-        if self.vorlage.get("id") or alt is neu:
-            return
-        for schluessel in ("schriftgroesse", "fusslinie"):
-            if self.var[schluessel].get() == alt[schluessel]:
-                self.var[schluessel].set(neu[schluessel])
-        for schluessel in ("logo_position", "logo_breite"):  # nur für die automatische Anordnung
-            if self.vorlage[schluessel] == alt[schluessel]:
-                self.vorlage[schluessel] = neu[schluessel]
-        if self.vorlage["farbe"] == alt["farbe"]:
-            self.vorlage["farbe"] = neu["farbe"]
-            self.farbfeld.config(bg=neu["farbe"])
-        feld = self.felder["einleitung"]
-        if feld.get("1.0", "end").strip() == alt["einleitung"]:
-            feld.delete("1.0", "end")
-            feld.insert("1.0", neu["einleitung"])
-
-    def stil_geaendert(self, *_):
-        self.stilvorgaben()
-        self.vorschau.waehlen(None)
-
     def neu(self, schluessel):
         wert = self.vorlage[schluessel]
         typ = tk.BooleanVar if isinstance(wert, bool) else tk.StringVar
@@ -402,11 +390,48 @@ class VorlageDialog(Dialog):
         t.insert("1.0", inhalt)
         return t
 
-    def farbe(self):
-        gewaehlt = colorchooser.askcolor(self.vorlage["farbe"], parent=self)[1]
-        if gewaehlt:
-            self.vorlage["farbe"] = gewaehlt
-            self.farbfeld.config(bg=gewaehlt)
+    def farbwahl(self, eltern, schluessel):
+        zeile = ttk.Frame(eltern)
+        feld = tk.Label(zeile, width=4, bg=self.vorlage[schluessel], relief="solid", borderwidth=1)
+        feld.pack(side="left", padx=(0, 8))
+
+        def waehlen():
+            gewaehlt = colorchooser.askcolor(self.vorlage[schluessel], parent=self)[1]
+            if gewaehlt:
+                self.vorlage[schluessel] = gewaehlt
+                feld.config(bg=gewaehlt)
+                self.vorschau.aktualisieren()
+
+        ttk.Button(zeile, text="Wählen…", command=waehlen).pack(side="left")
+        return zeile
+
+    def bereich_zeigen(self, _=None):
+        for element in self.bereichsrahmen.winfo_children():
+            element.destroy()
+        name = list(kern.TEXTBEREICHE)[self.bereich.current()]
+        werte = self.vorlage["stile"].setdefault(name, {})
+        # in der Tabelle geben die Spalten die Ausrichtung vor
+        Formatfelder(self.bereichsrahmen, werte, lambda: self.vorschau.aktualisieren(),
+                     ausrichtung=name not in ("tabellenkopf", "positionen")).pack(anchor="w")
+
+    def firma_sperren(self):
+        an = self.var["eigene_firma"].get()
+        for feld in self.firmenfelder:
+            feld.state(["!disabled" if an else "disabled"])
+
+    def firma_umschalten(self):
+        """Ohne Haken die Standardangaben zeigen; die eigenen bleiben für später gemerkt."""
+        an = self.var["eigene_firma"].get()
+        if not an:
+            self.eigene_daten = self.firmendaten()
+        daten = self.eigene_daten if an else self.app.speicher.firma()
+        for schluessel, variable in self.fv.items():
+            variable.set(daten.get(schluessel, ""))
+        self.ku.set(daten.get("kleinunternehmer", False))
+        self.firma_sperren()
+
+    def firmendaten(self):
+        return {**{s: x.get().strip() for s, x in self.fv.items()}, "kleinunternehmer": self.ku.get()}
 
     def logo_waehlen(self):
         pfad = filedialog.askopenfilename(parent=self,
@@ -428,8 +453,8 @@ class VorlageDialog(Dialog):
         for schluessel, feld in self.felder.items():
             v[schluessel] = feld.get("1.0", "end").strip()
         v["fusszeile"] = [t.get("1.0", "end").strip() for t in self.spalten]
-        v["firma"] = {s: x.get().strip() for s, x in self.fv.items()}
-        v["firma"]["kleinunternehmer"] = self.ku.get()
+        v["firma"] = self.firmendaten() if v["eigene_firma"] else self.eigene_daten
+        v["stile"] = {name: werte for name, werte in v["stile"].items() if werte}
         return v
 
     def stand(self):

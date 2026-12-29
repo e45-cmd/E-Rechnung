@@ -62,7 +62,9 @@ VORLAGE_STANDARD = {
     "lohnhinweis": "Im Rechnungsbetrag sind Arbeitskosten von {lohn_brutto} enthalten "
                    "(netto {lohn_netto}, darin {lohn_ust} USt).",
     "fusszeile": ["", "", ""], "fusslinie": True, "eigene_firma": False, "firma": {},
-    "stil": "modern", "unterzeile": "", "leistungen": "",  # die letzten beiden: nur „klassisch“
+    "unterzeile": "", "leistungen": "",  # unter dem Firmennamen bzw. als eigener Baustein
+    "textfarbe": "#000000",
+    "stile": {},  # Textbereich -> abweichende Gestaltung, siehe TEXTBEREICHE
     "bausteine": [],  # leer: automatische Anordnung; sonst Lage je Baustein in Millimetern
 }
 # „positionen“ markiert, ab welcher Höhe Einleitung, Positionen und Summen fließen;
@@ -87,12 +89,19 @@ VORLAGE_STORNO = {
     "schlusstext": "Mit freundlichen Grüßen",
 }
 VORLAGEN_VORGABEN = {"rechnung": VORLAGE_STANDARD, "angebot": VORLAGE_ANGEBOT, "storno": VORLAGE_STORNO}
-# Briefstil: Firma rechts oben, fette Anschrift, Betreff, Text und schlichte Summenspalte
-VORLAGE_KLASSISCH = {
-    **VORLAGE_STANDARD, "name": "Klassisch", "stil": "klassisch", "schriftgroesse": "11",
-    "farbe": "#000000", "logo_position": "rechts", "logo_breite": "40", "fusslinie": False,
-    "einleitung": "Sehr geehrte Damen und Herren,",
-}
+# Die Teile der Rechnung, die nicht als Baustein fest stehen, sondern fließen
+TEXTBEREICHE = {"text": "Fließtext (Einleitung, Hinweise, Schluss)", "tabellenkopf": "Tabellenkopf",
+                "positionen": "Positionen", "summen": "Summen", "gesamt": "Gesamtbetrag",
+                "fusszeile": "Fußzeile"}
+
+
+def vorlage_vereinheitlicht(v):
+    """Früher gab es die Stile „modern“ und „klassisch“; heute gestalten sich alle Vorlagen gleich.
+    Aus dem klassischen Titel „Rechnung Nr. …“ wird ein Titel mit Platzhalter."""
+    if v.pop("stil", None) == "klassisch" and "{nummer}" not in v["titel"]:
+        v["titel"] = f"{v['titel']} Nr. {{nummer}}".strip()
+    return v
+
 
 EINHEITEN = {"Stück": "C62", "Stunde": "HUR", "Tag": "DAY", "Monat": "MON",
              "Pauschal": "LS", "km": "KMT", "kg": "KGM", "m": "MTR", "m²": "MTK"}
@@ -618,7 +627,7 @@ class Speicher:
             self.db.execute("INSERT OR REPLACE INTO firma VALUES(1,?)", (json.dumps(f),))
 
     def vorlagen(self):
-        liste = [{**VORLAGE_STANDARD, **json.loads(j), "id": i}
+        liste = [vorlage_vereinheitlicht({**VORLAGE_STANDARD, **json.loads(j), "id": i})
                  for i, j in self.db.execute("SELECT id,j FROM vorlagen")]
         return sorted(liste, key=lambda v: v["name"].lower())
 
@@ -716,7 +725,6 @@ class Speicher:
         self.vorlage_speichern({**VORLAGE_STANDARD, "standard": True,
                                 "einleitung": "Sehr geehrte Damen und Herren,",
                                 "schlusstext": "Vielen Dank für Ihren Auftrag."})
-        self.vorlage_speichern(dict(VORLAGE_KLASSISCH))
         self.vorlage_speichern({**VORLAGE_ANGEBOT, "standard": True})
         self.vorlage_speichern({**VORLAGE_STORNO, "standard": True})
         self.vorlage_speichern({**VORLAGE_STANDARD, "name": "Testvorlage", "farbe": "#0b6e4f",

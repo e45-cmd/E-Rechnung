@@ -36,6 +36,10 @@ def position(text="Beratung <A&B>", menge="2,5", preis="1.000,00", satz="19", ei
     return {"text": text, "menge": menge, "preis": preis, "satz": satz, "einheit": einheit}
 
 
+# So sah eine Vorlage im früheren Stil „klassisch“ aus
+KLASSISCH = {**kern.VORLAGE_STANDARD, "name": "Klassisch", "stil": "klassisch", "schriftgroesse": "11"}
+
+
 class Test(unittest.TestCase):
     def setUp(self):
         self.ordner = Path(tempfile.mkdtemp())
@@ -195,7 +199,7 @@ class Test(unittest.TestCase):
             pdf.baue_pdf(r, firma, KUNDE, vorlage, info)
             return info
 
-        for stil in (kern.VORLAGE_STANDARD, kern.VORLAGE_KLASSISCH):
+        for stil in (kern.VORLAGE_STANDARD, KLASSISCH):
             for groesse in (kern.SCHRIFTGROESSEN[0], kern.SCHRIFTGROESSEN[-1]):
                 info = lage({**stil, "schriftgroesse": groesse})
                 bausteine = info["bausteine"]
@@ -886,9 +890,9 @@ class Test(unittest.TestCase):
         self.assertIn("Neue Leistung", PdfReader(io.BytesIO(daten)).pages[0].extract_text())
         self.assertEqual(vorschau.seitenbilder(daten, 300)[0].width, 300)
 
-    def test_klassische_vorlage_mit_betreff_und_freitext(self):
+    def test_fruehere_klassische_vorlage_bleibt_nutzbar(self):
         self.sp.firma_speichern(FIRMA)
-        vid = self.sp.vorlage_speichern({**kern.VORLAGE_KLASSISCH, "unterzeile": "Beispielhandwerk",
+        vid = self.sp.vorlage_speichern({**KLASSISCH, "unterzeile": "Beispielhandwerk",
                                          "leistungen": "Fenster und Türen"})
         r = kern.neue_rechnung(self.sp.kunde_speichern(dict(KUNDE)))
         r.update(vorlage_id=vid, betreff="Arbeiten am Beispielobjekt",
@@ -897,9 +901,10 @@ class Test(unittest.TestCase):
         nr, hinweise = erechnung.festschreiben(self.sp, self.sp.rechnung_speichern(r))
         ordner = self.sp.archiv / nr
         text = PdfReader(ordner / f"{nr}_ZUGFeRD.pdf").pages[0].extract_text()
-        for erwartet in ("Betr.: Arbeiten am Beispielobjekt", "Herr Beispiel", "Beispielhandwerk",
-                         "Fenster", "200,--", "6 Stunde zu je 45,--", "470,--", "89,30", "559,30",
-                         f"Rechnung Nr. {nr}", "Leistungsdatum", "DE123456789", "Bankverbindung"):
+        self.assertNotIn("stil", self.sp.vorlage(vid))  # es gibt nur noch eine Gestaltung
+        for erwartet in ("Arbeiten am Beispielobjekt", "Herr Beispiel", "Beispielhandwerk",
+                         "Fenster", "200,00", "6 Stunde", "470,00", "89,30", "559,30",
+                         f"Rechnung Nr. {nr}", "Leistungsdatum", "DE123456789", "IBAN"):
             self.assertIn(erwartet, text)
         self.assertNotIn("Damen und Herren", text)  # Freitext ersetzt die Einleitung
         xml = (ordner / f"{nr}_XRechnung.xml").read_text("utf-8")
@@ -1058,13 +1063,44 @@ class Test(unittest.TestCase):
         kern.baustein_hoehe(b, 0, 2, {}, 9)
         self.assertEqual(b[0]["h"], 9)  # nie niedriger als der Inhalt
 
-    def test_automatische_anordnung_folgt_dem_stil(self):
+    def test_automatische_anordnung_zeigt_leistungsangebot_nur_mit_text(self):
         import vorlagen
-        for stil, extra in ((kern.VORLAGE_STANDARD, "kopf"), (kern.VORLAGE_KLASSISCH, "kontakt")):
-            info = {}
-            vorlagen.vorschau_pdf(stil, {}, info)
-            self.assertIn(extra, [b["typ"] for b in info["bausteine"]])
-            self.assertEqual(stil["bausteine"], [])  # erst eine Änderung schreibt sie fest
+        for text, erwartet in (("", False), ("Fenster und Türen", True)):
+            vorlage, info = {**kern.VORLAGE_STANDARD, "leistungen": text}, {}
+            vorlagen.vorschau_pdf(vorlage, {}, info)
+            self.assertEqual("leistungen" in [b["typ"] for b in info["bausteine"]], erwartet)
+            self.assertEqual(vorlage["bausteine"], [])  # erst eine Änderung schreibt sie fest
+
+    def test_jede_schrift_und_gestaltung_ergibt_ein_pdf(self):
+        import io as _io
+        import vorlagen
+        schriften = pdf.vorhandene_schriften()
+        self.assertIn("Arial", schriften)
+        for name in schriften:
+            with self.subTest(schrift=name):
+                fmt = {"schrift": name, "kursiv": True, "unterstrichen": True, "farbe": "#aa2200"}
+                vorlage = {**kern.VORLAGE_STANDARD, "textfarbe": "#003366", "schlusstext": "Bis bald",
+                           "stile": {b: {**fmt, "groesse": "12", "grossbuchstaben": True}
+                                     for b in kern.TEXTBEREICHE}}
+                info = {}
+                vorlagen.vorschau_pdf(vorlage, {}, info)
+                vorlage["bausteine"] = [{**b, **fmt, "fett": False} if b["typ"] not in ("logo", "positionen")
+                                        else b for b in info["bausteine"]]
+                seite = PdfReader(_io.BytesIO(vorlagen.vorschau_pdf(vorlage, {}))).pages[0]
+                inhalt = seite.extract_text()
+                for erwartet in ("BIS BALD", "GESAMTBETRAG", "BESCHREIBUNG", "Beispielkunde AG"):
+                    self.assertIn(erwartet, inhalt)
+                benutzt = " ".join(str(f.get_object()["/BaseFont"])
+                                   for f in seite["/Resources"]["/Font"].values())
+                if name != "Arial":
+                    self.assertGreater(len(set(benutzt.split())), 1, benutzt)
+
+    def test_nummer_steht_als_platzhalter_in_der_ueberschrift(self):
+        import io as _io
+        import vorlagen
+        vorlage = {**kern.VORLAGE_STANDARD, "titel": "Beleg {nummer} vom Haus"}
+        text = PdfReader(_io.BytesIO(vorlagen.vorschau_pdf(vorlage, {}))).pages[0].extract_text()
+        self.assertIn("Beleg RE-MUSTER-0001 vom Haus", text)
 
     def test_bausteine_rasten_buendig_ein(self):
         b = [{"typ": "anschrift", "x": 25, "y": 55, "b": 60}, {"typ": "text", "x": 100, "y": 80, "b": 40},
@@ -1089,7 +1125,7 @@ class Test(unittest.TestCase):
         r = {**kern.neue_rechnung(), "nummer": "RE-2", "kleinunternehmer": False,
              "positionen": [position(menge="1"), position("Buch", "1", "10", "7", "Stück")],
              "notiz": "", "storno_zu": {"nummer": "RE-1", "datum": "01.02.2026"}}
-        for stil in (kern.VORLAGE_STANDARD, kern.VORLAGE_KLASSISCH):
+        for stil in (kern.VORLAGE_STANDARD, KLASSISCH):
             vorlage = {**stil, "kopf_adresse": False, "absenderzeile": False,
                        "fusszeile": ["Vielen Dank", "", ""]}
             dateien, _ = erechnung.erzeuge(r, firma, KUNDE, vorlage)
