@@ -87,7 +87,8 @@ def baue_pdf(rechnung, firma, kunde, v, info=None):
     s = berechne(rechnung, rechnung["kleinunternehmer"])
     ku, storno = rechnung["kleinunternehmer"], bool(rechnung.get("storno_zu"))
     angebot = rechnung.get("art") == "angebot"
-    if angebot:  # der Schlusstext der Vorlage passt nur zu Rechnungen
+    eigene_art = v.get("art") == ("angebot" if angebot else "storno" if storno else "rechnung")
+    if angebot and not eigene_art:  # der Schlusstext einer Rechnungsvorlage passt nicht
         v = {**v, "schlusstext": ""}
     pdf = _PDF(enforce_compliance="PDF/A-3B")
     ordner = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
@@ -105,8 +106,9 @@ def baue_pdf(rechnung, firma, kunde, v, info=None):
     pdf.set_margins(rand, 12, rand)
 
     betrag = euro(s["brutto"])
-    titel = ("Angebot" if angebot else "Stornorechnung" if storno
-             else v["titel"].strip() or "Rechnung")
+    standardtitel = "Angebot" if angebot else "Stornorechnung" if storno else "Rechnung"
+    # Die Überschrift einer Rechnungsvorlage gilt nicht für Angebot und Storno
+    titel = (v["titel"].strip() if not (angebot or storno) or eigene_art else "") or standardtitel
 
     def ersetze(text):
         return platzhalter(text, rechnung, kunde, betrag)

@@ -205,6 +205,48 @@ class Test(unittest.TestCase):
         bausteine[nr]["groesse"] = "20"
         self.assertGreater(lage({**kern.VORLAGE_STANDARD, "bausteine": bausteine})["inhalte"][nr], klein * 1.8)
 
+    def test_vorlagen_fuer_angebot_und_storno(self):
+        sp = self.sp
+        sp.firma_speichern(FIRMA)
+        sp.vorlage_speichern({**kern.VORLAGE_STANDARD, "standard": True, "titel": "Faktura",
+                              "schlusstext": "Danke für Ihre Zahlung."})
+        kid = sp.kunde_speichern(dict(KUNDE))
+
+        def angebot_text():
+            a = kern.neues_angebot(kid)
+            a["positionen"] = [position()]
+            aid = sp.angebot_speichern(a)
+            nummer = angebot.erstellen(sp, aid)
+            return PdfReader(angebot.datei(sp, nummer)).pages[0].extract_text()
+
+        def storno_text():
+            r = kern.neue_rechnung(kid)
+            r["positionen"] = [position()]
+            rid = sp.rechnung_speichern(r)
+            erechnung.festschreiben(sp, rid)
+            sid = sp.rechnung_speichern(kern.storno_entwurf(sp.rechnung(rid)))
+            sp.firma_speichern({**FIRMA, "name": "Neuer Name GmbH"})
+            snr, _ = erechnung.festschreiben(sp, sid)
+            sp.firma_speichern(FIRMA)
+            return PdfReader(sp.archiv / snr / f"{snr}_ZUGFeRD.pdf").pages[0].extract_text()
+
+        # ohne eigene Vorlagen wie bisher
+        ohne = angebot_text()
+        self.assertIn("Angebot AN-", ohne)
+        self.assertNotIn("Danke für Ihre Zahlung", ohne)
+        self.assertNotIn("Faktura", storno_text())
+        sp.vorlage_speichern({**kern.VORLAGE_ANGEBOT, "standard": True, "titel": "Kostenvoranschlag"})
+        sp.vorlage_speichern({**kern.VORLAGE_STORNO, "standard": True, "titel": "Stornobeleg"})
+        mit = angebot_text()
+        self.assertIn("Kostenvoranschlag AN-", mit)
+        self.assertIn("Mit freundlichen Grüßen", mit)
+        self.assertNotIn("Zahlbar", mit)
+        storno = storno_text()
+        self.assertIn("Stornobeleg", storno)
+        self.assertNotIn("Neuer Name", storno)  # Absender vom Original
+        self.assertEqual(sp.vorlage()["titel"], "Faktura")  # Standard je Art
+        self.assertEqual(list(kern.vorlagen_auswahl(sp.vorlagen(), "storno")), ["Storno (Standardvorlage)"])
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))

@@ -95,13 +95,14 @@ class RechnungDialog(Dialog):
         if rechnung["kunde_id"] is None:
             self.after(100, self.kunde.focus_set)
         ttk.Label(kopf, text="Vorlage").grid(row=3, column=0, sticky="w")
-        self.vorlagen = kern.vorlagen_auswahl(app.speicher.vorlagen())
+        art = "angebot" if self.angebot else "storno" if storno else "rechnung"
+        self.vorlagen = kern.vorlagen_auswahl(app.speicher.vorlagen(), art)
         self.vorlage = ttk.Combobox(kopf, values=list(self.vorlagen), state="readonly", width=44)
         self.vorlage.grid(row=3, column=1, columnspan=5, sticky="w", pady=2)
         self.vorlage.set(next((t for t, i in self.vorlagen.items() if i == rechnung.get("vorlage_id")),
                               next(iter(self.vorlagen))))
         self.vorlage.bind("<<ComboboxSelected>>", self.vorlage_gewaehlt)
-        if rechnung.get("storno_zu"):
+        if storno and not any(v["art"] == "storno" for v in app.speicher.vorlagen()):
             self.vorlage.config(state="disabled")
 
         self.v = {s: tk.StringVar(self, value=rechnung[s])
@@ -594,8 +595,10 @@ class App(tk.Tk):
                 a.get("nummer", ""), a["text"], a["einheit"], a["preis"], a["satz"]))
         self.vtab.delete(*self.vtab.get_children())
         for v in self.speicher.vorlagen():
+            absender = ("Wie Originalrechnung" if v["art"] == "storno" else
+                        v["firma"].get("name", "") if v["eigene_firma"] else "Meine Firma")
             self.vtab.insert("", "end", iid=str(v["id"]), values=(
-                v["name"], v["firma"].get("name", "") if v["eigene_firma"] else "Meine Firma",
+                v["name"], kern.VORLAGEN_ARTEN[v["art"]], absender,
                 "ja" if v["standard"] else ""))
         self.angebote_laden()
         self.rtab.delete(*self.rtab.get_children())

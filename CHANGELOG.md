@@ -4,6 +4,8 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- **Eigene Vorlagen für Angebot und Storno**, je mit eigener Standardvorlage; neue Vorlagen
+  dieser Art kommen fertig gestaltet
 - **Textgröße** je Baustein in der Vorlage; die allgemeine Schriftgröße reicht jetzt von 8 bis 14
 - **Arbeitskosten** nach § 35a EStG je Position oder Artikel markieren; Hinweis mit Netto, USt
   und Brutto auf der Rechnung, Text je Vorlage änderbar

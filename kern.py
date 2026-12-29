@@ -51,8 +51,9 @@ EINSTELLUNGEN = DATEN / "einstellungen.json"
 
 SCHRIFTGROESSEN = ("8", "9", "10", "11", "12", "13", "14")
 BAUSTEIN_GROESSEN = ("6", "7", *SCHRIFTGROESSEN, "16", "18", "20")
+VORLAGEN_ARTEN = {"rechnung": "Rechnung", "angebot": "Angebot", "storno": "Storno"}
 VORLAGE_STANDARD = {
-    "name": "Standard", "standard": False, "schrift": "Arial", "schriftgroesse": "10",
+    "art": "rechnung", "name": "Standard", "standard": False, "schrift": "Arial", "schriftgroesse": "10",
     "farbe": "#1F4E79", "rand": "20", "logo": "", "logo_name": "", "logo_position": "links",
     "logo_breite": "45", "kopf_adresse": True, "kopf_ausrichtung": "rechts",
     "absenderzeile": True, "angaben_position": "rechts", "tabellenstil": "linien",
@@ -72,6 +73,19 @@ BAUSTEIN_NAMEN = {"logo": "Logo", "kopf": "Firmenname und Anschrift", "absender"
                   "positionen": "Beginn der Positionen"}
 # Ohne diese Bausteine fehlten der Rechnung Pflichtangaben
 BAUSTEINE_PFLICHT = ("kopf", "anschrift", "angaben", "titel", "positionen")
+# Mitgelieferte Gestaltung für Angebote und Stornos
+VORLAGE_ANGEBOT = {
+    **VORLAGE_STANDARD, "art": "angebot", "name": "Angebot", "titel": "Angebot", "farbe": "#1f6f5c",
+    "tabellenstil": "gestreift",
+    "einleitung": "Sehr geehrte Damen und Herren,\n\nvielen Dank für Ihre Anfrage. Gern bieten wir Ihnen an:",
+    "schlusstext": "Bei Fragen zu diesem Angebot sind wir gern für Sie da.\n\nMit freundlichen Grüßen",
+}
+VORLAGE_STORNO = {
+    **VORLAGE_STANDARD, "art": "storno", "name": "Storno", "titel": "Stornorechnung", "farbe": "#8a1c1c",
+    "einleitung": "Sehr geehrte Damen und Herren,\n\nwir stornieren die unten genannte Rechnung.",
+    "schlusstext": "Mit freundlichen Grüßen",
+}
+VORLAGEN_VORGABEN = {"rechnung": VORLAGE_STANDARD, "angebot": VORLAGE_ANGEBOT, "storno": VORLAGE_STORNO}
 # Briefstil: Firma rechts oben, fette Anschrift, Betreff, Text und schlichte Summenspalte
 VORLAGE_KLASSISCH = {
     **VORLAGE_STANDARD, "name": "Klassisch", "stil": "klassisch", "schriftgroesse": "11",
@@ -463,13 +477,14 @@ class Speicher:
                  for i, j in self.db.execute("SELECT id,j FROM vorlagen")]
         return sorted(liste, key=lambda v: v["name"].lower())
 
-    def vorlage(self, vid=None):
-        """Gewählte Vorlage, sonst die Standardvorlage, sonst die eingebaute."""
-        alle = self.vorlagen()
+    def vorlage(self, vid=None, art="rechnung"):
+        """Gewählte Vorlage dieser Art, sonst deren Standardvorlage. Ohne beides: bei Rechnungen
+        die eingebaute, bei Angebot und Storno None."""
+        alle = [v for v in self.vorlagen() if v["art"] == art]
         for treffer in ([v for v in alle if v["id"] == vid], [v for v in alle if v["standard"]]):
             if treffer:
                 return treffer[0]
-        return dict(VORLAGE_STANDARD)
+        return dict(VORLAGE_STANDARD) if art == "rechnung" else None
 
     def vorlage_speichern(self, v):
         daten = {x: y for x, y in v.items() if x != "id"}
@@ -480,7 +495,8 @@ class Speicher:
                                     "Vorlage", daten["name"])
             if daten["standard"]:
                 for andere in self.vorlagen():
-                    if andere["id"] != v.get("id") and andere["standard"]:
+                    if (andere["id"] != v.get("id") and andere["standard"]
+                            and andere["art"] == daten.get("art", "rechnung")):
                         andere["standard"] = False
                         aid = andere.pop("id")
                         self.db.execute("UPDATE vorlagen SET j=? WHERE id=?", (json.dumps(andere), aid))
@@ -500,9 +516,14 @@ class Speicher:
         """Firmendaten und Vorlage, mit denen diese Rechnung ausgestellt wird.
         Ein Storno übernimmt beides vom Original."""
         storno = rechnung.get("storno_zu") or {}
-        if storno.get("firma"):
-            return storno["firma"], {**VORLAGE_STANDARD, **(storno.get("vorlage") or {})}
-        v = self.vorlage(rechnung.get("vorlage_id"))
+        vid = rechnung.get("vorlage_id")
+        if storno.get("firma"):  # die Absenderdaten bleiben die des Originals
+            original = {**VORLAGE_STANDARD, **(storno.get("vorlage") or {})}
+            eigene = self.vorlage(vid, "storno")
+            if eigene:
+                return storno["firma"], {**eigene, "logo": eigene["logo"] or original["logo"]}
+            return storno["firma"], original
+        v = (rechnung.get("art") == "angebot" and self.vorlage(vid, "angebot")) or self.vorlage(vid)
         return (v["firma"] if v["eigene_firma"] else self.firma()), v
 
     def artikel(self):
@@ -551,6 +572,8 @@ class Speicher:
                                 "einleitung": "Sehr geehrte Damen und Herren,",
                                 "schlusstext": "Vielen Dank für Ihren Auftrag."})
         self.vorlage_speichern(dict(VORLAGE_KLASSISCH))
+        self.vorlage_speichern({**VORLAGE_ANGEBOT, "standard": True})
+        self.vorlage_speichern({**VORLAGE_STORNO, "standard": True})
         self.vorlage_speichern({**VORLAGE_STANDARD, "name": "Testvorlage", "farbe": "#0b6e4f",
                                 "tabellenstil": "gestreift", "logo": BEISPIEL_LOGO, "logo_name": "beispiel.png",
                                 "einleitung": "Guten Tag,\nfür unsere Leistungen berechnen wir:",
@@ -756,11 +779,18 @@ def baustein_breite(bausteine, i, breite):
     return _buendig(b["x"], (b["b"],), ziele), []
 
 
-def vorlagen_auswahl(vorlagen):
+def vorlagen_auswahl(vorlagen, art="rechnung"):
     """{Anzeigetext: ID} für die Auswahl im Entwurf, die Standardvorlage zuerst. Die ID None
-    heißt „jeweils die Standardvorlage“."""
+    heißt „jeweils die Standardvorlage“. Ohne eigene Vorlagen dieser Art gilt das bisherige
+    Verhalten: Angebote nehmen Rechnungsvorlagen, Stornos die der Originalrechnung."""
+    eigene = [v for v in vorlagen if v["art"] == art]
+    if art == "angebot" and not eigene:
+        art, eigene = "rechnung", [v for v in vorlagen if v["art"] == "rechnung"]
+    vorlagen = eigene
     standard = next((v for v in vorlagen if v["standard"]), None)
-    auswahl = {f"{standard['name'] if standard else 'Eingebaut'} (Standardvorlage)": None}
+    ohne = {"rechnung": "Eingebaut (Standardvorlage)", "angebot": "Wie Rechnungen",
+            "storno": "Wie Originalrechnung"}[art]
+    auswahl = {f"{standard['name']} (Standardvorlage)" if standard else ohne: None}
     for v in vorlagen:
         if v is not standard:
             text, nummer = v["name"], 2

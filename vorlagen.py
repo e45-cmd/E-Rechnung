@@ -27,6 +27,13 @@ def vorschau_pdf(vorlage, firma, info=None):
              positionen=[
                  {"text": "Beratung", "menge": "4", "preis": "95,00", "satz": "19", "einheit": "Stunde"},
                  {"text": "Handbuch", "menge": "2", "preis": "24,90", "satz": "7", "einheit": "Stück"}])
+    if vorlage.get("art") == "angebot":
+        r.update(art="angebot", notiz="")
+    elif vorlage.get("art") == "storno":
+        r.update(storno_zu={"nummer": "RE-MUSTER-0000", "datum": r["datum"]}, faellig=r["datum"],
+                 notiz=f"Storno der Rechnung RE-MUSTER-0000 vom {r['datum']}.")
+        for p in r["positionen"]:
+            p["menge"] = "-" + p["menge"]
     return pdf.baue_pdf(r, voll, MUSTERKUNDE, vorlage, info)
 
 
@@ -39,7 +46,7 @@ class VorlageDialog(Dialog):
     lagename = "VorlagenEditor"  # eigene Fenstermaße, seit die Vorschau dazugehört
 
     def __init__(self, app, vorlage):
-        super().__init__(app, "Rechnungsvorlage")
+        super().__init__(app, f"Vorlage für {kern.VORLAGEN_ARTEN[vorlage.get('art', 'rechnung')]}")
         self.vorlage = copy.deepcopy(vorlage)
         if self.vorlage["stil"] == "frei":  # früherer eigener Stil: heute hat jede Vorlage Bausteine
             self.vorlage["stil"] = "modern"
@@ -60,6 +67,14 @@ class VorlageDialog(Dialog):
         ttk.Label(oben, text="Name der Vorlage").pack(side="left")
         ttk.Entry(oben, textvariable=self.neu("name"), width=30).pack(side="left", padx=8)
         ttk.Checkbutton(oben, text="Standardvorlage", variable=self.neu("standard")).pack(side="left")
+        artzeile = ttk.Frame(f)
+        artzeile.pack(fill="x", pady=(6, 0))
+        ttk.Label(artzeile, text="Vorlage für").pack(side="left")
+        self.art = ttk.Combobox(artzeile, values=list(kern.VORLAGEN_ARTEN.values()), width=12,
+                                state="disabled" if v.get("id") else "readonly")
+        self.art.set(kern.VORLAGEN_ARTEN[v["art"]])
+        self.art.pack(side="left", padx=8)
+        self.art.bind("<<ComboboxSelected>>", self.art_gewaehlt)
 
         buch = ttk.Notebook(f)
         buch.pack(fill="both", expand=True, pady=10)
@@ -341,6 +356,14 @@ class VorlageDialog(Dialog):
             self.vorschau.waehlen(None)
             self.vorschau.aktualisieren()
 
+    def art_gewaehlt(self, _=None):
+        """Neue Vorlage: mit der mitgelieferten Gestaltung der gewählten Art neu öffnen."""
+        art = next(a for a, titel in kern.VORLAGEN_ARTEN.items() if titel == self.art.get())
+        if art != self.vorlage["art"]:
+            app = self.app
+            self.destroy()
+            VorlageDialog(app, neue_vorlage(app.speicher, art))
+
     def stilvorgaben(self):
         """Neue Vorlage: Werte, die noch der Vorgabe des bisherigen Stils entsprechen, ziehen mit."""
         vorgaben = {"klassisch": kern.VORLAGE_KLASSISCH}
@@ -446,16 +469,22 @@ class VorlageDialog(Dialog):
         self.app.laden()
 
 
+def neue_vorlage(speicher, art="rechnung"):
+    """Die erste Vorlage einer Art wird gleich deren Standardvorlage."""
+    name = "Neue Vorlage" if art == "rechnung" else kern.VORLAGEN_ARTEN[art]
+    return {**copy.deepcopy(kern.VORLAGEN_VORGABEN[art]), "name": name,
+            "standard": not any(v["art"] == art for v in speicher.vorlagen())}
+
+
 def vorlagen_reiter(app, eltern):
     def gewaehlt():
         a = tab.selection()
         if not a:
             raise kern.Fehler("Bitte zuerst eine Vorlage auswählen.")
-        return app.speicher.vorlage(int(a[0]))
+        return next(v for v in app.speicher.vorlagen() if v["id"] == int(a[0]))
 
     def neu():
-        VorlageDialog(app, {**copy.deepcopy(kern.VORLAGE_STANDARD), "name": "Neue Vorlage",
-                            "standard": not app.speicher.vorlagen()})
+        VorlageDialog(app, neue_vorlage(app.speicher))
 
     def duplizieren():
         v = gewaehlt()
@@ -476,7 +505,8 @@ def vorlagen_reiter(app, eltern):
     leiste = knoepfe(eltern, ("Neue Vorlage", neu), ("Bearbeiten", bearbeiten),
                      ("Duplizieren", duplizieren), ("Löschen", loeschen))
     leiste.pack(anchor="w")
-    tab = tabelle(eltern, [("Vorlage", 300, "w"), ("Firmendaten", 320, "w"), ("Standard", 90, "w")])
+    tab = tabelle(eltern, [("Vorlage", 260, "w"), ("Für", 90, "w"), ("Firmendaten", 270, "w"),
+                           ("Standard", 90, "w")])
     tab.pack(fill="both", expand=True, pady=8)
     doppelklick(tab, bearbeiten)
     menue = kontextmenue(tab, ("Bearbeiten", bearbeiten), ("Duplizieren", duplizieren),
