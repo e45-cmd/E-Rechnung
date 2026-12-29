@@ -10,7 +10,8 @@ import facturx
 from lxml import etree
 
 import anlagen as anlagenverwaltung
-from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, TESTFORMAT, TESTHINWEIS, VORLAGE_STANDARD, Fehler, berechne,
+from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, TESTFORMAT, TESTHINWEIS, VORLAGE_STANDARD,
+                  Fehler, berechne,
                   datum, euro, formate_ueberschneiden, lohnhinweis, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf, platzhalter
 from regelwerk import Regelwerk
@@ -250,7 +251,8 @@ def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD, anlagen=()):
         lang="de-DE",
         # In Deutschland sind XML und PDF zwei Darstellungen derselben Rechnung (BR-HYBRID-11)
         afrelationship="alternative",
-        attachments={name: {"filedata": inhalt, "description": anlage["titel"], "afrelationship": "supplement"}
+        attachments={name: {"filedata": inhalt, "description": anlage["titel"],
+                            "afrelationship": "supplement"}
                      for name, anlage, inhalt in anlagen},
         pdf_metadata={"author": firma["name"], "title": f"Rechnung {rechnung['nummer']}",
                       "subject": "E-Rechnung", "keywords": "ZUGFeRD"})

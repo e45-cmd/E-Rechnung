@@ -93,7 +93,8 @@ class RechnungDialog(Dialog):
             betreff.state(["disabled"])
         ttk.Label(f, text="Anrede und Freitext vor den Positionen (leer = Einleitung der Vorlage)").pack(
             anchor="w", pady=(8, 0))
-        self.freitext = tk.Text(f, height=6 if self.winfo_screenheight() >= 900 else 3, width=70, font=("Segoe UI", 9), wrap="word", undo=True)
+        self.freitext = tk.Text(f, height=6 if self.winfo_screenheight() >= 900 else 3, width=70,
+                                font=("Segoe UI", 9), wrap="word", undo=True)
         self.freitext.insert("1.0", rechnung.get("freitext", ""))
         self.freitext.pack(fill="x")
 
@@ -190,7 +191,8 @@ class RechnungDialog(Dialog):
     def stand(self):
         offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))
         return (self.kunde.text.get(), self.vorlage.get(), [v.get() for v in self.v.values()],
-                self.texte(), self.lohn.get(), self.test.get(), self.r.get("ohne_anlagen", []), [dict(p) for p in self.r["positionen"]], offen)
+                self.texte(), self.lohn.get(), self.test.get(), self.r.get("ohne_anlagen",
+                    []), [dict(p) for p in self.r["positionen"]], offen)
 
     def ins_bild_ruecken(self):
         """Beim ersten Öffnen nicht über den rechten oder unteren Bildschirmrand ragen."""

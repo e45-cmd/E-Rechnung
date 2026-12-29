@@ -57,7 +57,8 @@ def speicherort_reiter(app, eltern):
     def anzeigen(*orte):
         for feld, ort in zip(felder, orte):
             feld.set(str(Path(ort).resolve()))
-        standard = [kern.DATEN, kern.DATEN / "archiv", kern.DATEN / "archiv" / "Angebote", kern.DATEN / "archiv"]
+        standard = [kern.DATEN, kern.DATEN / "archiv", kern.DATEN / "archiv" / "Angebote",
+                    kern.DATEN / "archiv"]
         neu = [f.get() for f in felder]
         unveraendert = neu == jetzige()
         aus_standard = neu == [str(p.resolve()) for p in standard]

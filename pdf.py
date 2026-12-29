@@ -343,7 +343,8 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
             zeile(f"{firma['name']} {v['unterzeile']}".strip(), _zh(3.8, gr - 2), groesse=gr - 2)
             zeile(f"{firma['strasse']}  {firma['plz']} {firma['ort']}", _zh(3.8, klein), "U", klein)
         elif typ == "absender":
-            zeile(f"{firma['name']} · {firma['strasse']} · {firma['plz']} {firma['ort']}", _zh(4, eigene or 7), groesse=eigene or 7)
+            zeile(f"{firma['name']} · {firma['strasse']} · {firma['plz']} {firma['ort']}",
+                  _zh(4, eigene or 7), groesse=eigene or 7)
         elif typ == "anschrift" and klassisch:
             zeile(f"{kunde['name']}\n{kunde['strasse']}\n\n{kunde['plz']} {kunde['ort']}{ausland}",
                   h + 0.5, "B", gr + 1)

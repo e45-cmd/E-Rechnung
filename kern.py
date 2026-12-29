@@ -506,7 +506,8 @@ class Speicher:
         """)
 
     def alle_orte(self):
-        return tuple(p.resolve() for p in (self.ordner, self.archiv, self.angebote_ordner, self.storno_ordner))
+        orte = (self.ordner, self.archiv, self.angebote_ordner, self.storno_ordner)
+        return tuple(p.resolve() for p in orte)
 
     def ordner_von(self, beleg):
         """Der Ordner mit den Dateien einer festgeschriebenen Rechnung, eines Stornos oder Angebots."""
@@ -712,7 +713,8 @@ class Speicher:
         if r.get("id") and self.rechnung(r["id"])["nummer"]:
             raise Fehler("Festgeschriebene Rechnungen können nicht geändert werden.")
         daten = json.dumps({x: y for x, y in r.items() if x not in ("id", "nummer")})
-        bisher = r.get("id") and self.db.execute("SELECT j FROM rechnungen WHERE id=?", (r["id"],)).fetchone()[0]
+        bisher = r.get("id") and self.db.execute("SELECT j FROM rechnungen WHERE id=?",
+                                                 (r["id"],)).fetchone()[0]
         with self.db:
             nummer = r.get("id")
             if nummer:
@@ -767,7 +769,8 @@ class Speicher:
         if a.get("id") and self.angebot(a["id"])["nummer"]:
             raise Fehler("Erstellte Angebote können nicht geändert werden. Bitte duplizieren.")
         daten = json.dumps({x: y for x, y in a.items() if x not in ("id", "nummer")})
-        bisher = a.get("id") and self.db.execute("SELECT j FROM angebote WHERE id=?", (a["id"],)).fetchone()[0]
+        bisher = a.get("id") and self.db.execute("SELECT j FROM angebote WHERE id=?",
+                                                 (a["id"],)).fetchone()[0]
         with self.db:
             nummer = a.get("id")
             if nummer:
@@ -1058,7 +1061,8 @@ def pruefe_storno(storno, rechnungen):
     if nummer in stornierte_nummern(rechnungen):
         raise Fehler(f"{nummer} ist bereits storniert.")
     soll = storno_entwurf(original)
-    if bool(storno.get("test")) != bool(soll.get("test")) or any(storno.get(f) != soll[f] for f in ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer")):
+    felder = ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer")
+    if bool(storno.get("test")) != bool(soll.get("test")) or any(storno.get(f) != soll[f] for f in felder):
         raise Fehler(f"Der Storno-Entwurf weicht von {nummer} ab (Kunde, Leistungsdatum oder "
                      "Positionen).\nBitte den Entwurf löschen und erneut „Stornieren“ wählen.")
 

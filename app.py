@@ -79,7 +79,8 @@ class App(tk.Tk):
         buch = ttk.Notebook(self)
         buch.pack(fill="both", expand=True)
         # Manche Aktionen (Vorlagen, Sicherung) befüllen nicht alles neu
-        buch.bind("<<NotebookTabChanged>>", lambda _: hasattr(self, "protokoll_laden") and self.protokoll_laden())
+        buch.bind("<<NotebookTabChanged>>",
+                  lambda _: hasattr(self, "protokoll_laden") and self.protokoll_laden())
         r, an, k, ar, vl, f, pr, so, ei, pk, i = (ttk.Frame(buch, padding=12) for _ in range(11))
         buch.add(r, text="Rechnungen")
         buch.add(an, text="Angebote")

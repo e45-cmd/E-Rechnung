@@ -40,7 +40,8 @@ class KundeDialog(Dialog):
         ttk.Entry(felder, textvariable=self.titel, width=28).pack(side="left", padx=(6, 12))
         ttk.Label(felder, text="gültig bis (optional)").pack(side="left")
         Datumsfeld(felder, self, self.gueltig).pack(side="left", padx=6)
-        leiste = knoepfe(rahmen, ("Datei hinzufügen…", self.datei_waehlen), ("Entfernen", self.datei_entfernen))
+        leiste = knoepfe(rahmen, ("Datei hinzufügen…", self.datei_waehlen),
+                         ("Entfernen", self.datei_entfernen))
         leiste.pack(anchor="w")
         self.liste.bind("<<TreeviewSelect>>", self.anlage_gewaehlt)
         self.titel.trace_add("write", self.anlage_geaendert)

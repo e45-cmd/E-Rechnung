@@ -104,7 +104,8 @@ class Test(unittest.TestCase):
         self.assertEqual(neu(lambda: sp.artikel_loeschen(aid))[0], ["Artikel gelöscht"])
         other = sp.kunde_speichern({**KUNDE, "name": "Weg AG", "referenz": "K-9"})
         self.assertEqual(neu(lambda: sp.kunde_loeschen(other))[0], ["Kunde gelöscht"])
-        self.assertEqual(neu(lambda: sp.einstellung_speichern("nummernkreis", {"format": "R-{NNNN}", "start": 1}))[0],
+        self.assertEqual(neu(lambda: sp.einstellung_speichern("nummernkreis",
+            {"format": "R-{NNNN}", "start": 1}))[0],
                          ["Nummernkreis geändert"])
         ziel = self.ordner / "sicher"
         ziel.mkdir()
@@ -204,7 +205,8 @@ class Test(unittest.TestCase):
         nr = next(i for i, b in enumerate(bausteine) if b["typ"] == "anschrift")
         klein = lage({**kern.VORLAGE_STANDARD, "bausteine": bausteine})["inhalte"][nr]
         bausteine[nr]["groesse"] = "20"
-        self.assertGreater(lage({**kern.VORLAGE_STANDARD, "bausteine": bausteine})["inhalte"][nr], klein * 1.8)
+        self.assertGreater(lage({**kern.VORLAGE_STANDARD, "bausteine": bausteine})["inhalte"][nr],
+                           klein * 1.8)
 
     def test_vorlagen_fuer_angebot_und_storno(self):
         sp = self.sp
@@ -256,7 +258,8 @@ class Test(unittest.TestCase):
         self.assertEqual(snr, f"ST-{jahr}-0001")
         storno = self.sp.rechnung(sid)
         self.assertEqual(kern.rechnungsstatus(storno, None, {}), f"zu {nr}")
-        text = " ".join(PdfReader(self.sp.archiv / snr / f"{snr}_ZUGFeRD.pdf").pages[0].extract_text().split())
+        seite = PdfReader(self.sp.archiv / snr / f"{snr}_ZUGFeRD.pdf").pages[0]
+        text = " ".join(seite.extract_text().split())
         self.assertIn(f"Storno zu {nr}", text)
         self.assertEqual(self.sp.naechste_nummer(jahr), f"RE-{jahr}-0002")  # Storno zählt nicht mit
         for erstes, zweites, gleich in (
@@ -379,7 +382,8 @@ class Test(unittest.TestCase):
         kid = self.sp.rechnung(rid)["kunde_id"]
 
         def test_fest():
-            tid = self.sp.rechnung_speichern({**kern.neue_rechnung(kid), "positionen": [position()], "test": True})
+            tid = self.sp.rechnung_speichern({**kern.neue_rechnung(kid), "positionen": [position()],
+                                              "test": True})
             return tid, erechnung.festschreiben(self.sp, tid)[0]
 
         tid, tnr = test_fest()  # prüft beide Formate

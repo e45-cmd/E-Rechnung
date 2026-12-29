@@ -77,7 +77,8 @@ def wiederherstellen(datei, ziel):
                 raise Fehler("Das ist keine Sicherung von E-Rechnung (daten.db fehlt).")
             for name in namen:  # keine Pfade, die aus dem Zielordner hinausführen
                 teile = PurePosixPath(name).parts
-                if name != "daten.db" and (teile[0] not in ("archiv", "anlagen") or ".." in teile or ":" in name
+                if name != "daten.db" and (teile[0] not in ("archiv",
+                                                            "anlagen") or ".." in teile or ":" in name
                                            or "\\" in name):
                     raise Fehler(f"Unerwarteter Eintrag in der Sicherung: {name}")
             if z.testzip() is not None:
