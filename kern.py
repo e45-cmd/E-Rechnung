@@ -263,7 +263,8 @@ def rechnungsstatus(rechnung, bezahlt_am, stornierte, heute=None):
         return "storniert"
     if bezahlt_am:
         return f"bezahlt am {bezahlt_am}"
-    return "überfällig" if datum(rechnung["faellig"]) < (heute or date.today()) else "offen"
+    faellig = rechnung["faellig"]  # leer: ohne Zahlungsziel, also nie überfällig
+    return "überfällig" if faellig and datum(faellig) < (heute or date.today()) else "offen"
 
 
 def stornierte_nummern(rechnungen):
@@ -298,7 +299,8 @@ def pruefe(rechnung, firma, kunde):
         raise Fehler("Bitte ergänzen oder korrigieren:\n• " + "\n• ".join(fehlt))
     datum(rechnung["datum"])
     datum(rechnung["leistungsdatum"])
-    datum(rechnung["faellig"])
+    if rechnung["faellig"]:  # leer: ohne Zahlungsziel
+        datum(rechnung["faellig"])
 
 
 def einstellungen_lesen(datei=EINSTELLUNGEN):
@@ -778,8 +780,9 @@ def duplikat(original):
         neu[feld] = original.get(feld, neu[feld])
     neu["positionen"] = [{k: p[k] for k in ("text", "menge", "preis", "einheit", "satz")}
                          for p in original["positionen"]]
-    tage = (datum(original["faellig"]) - datum(original["datum"])).days
-    if tage >= 0:
+    if not original["faellig"]:
+        neu["faellig"] = ""
+    elif (tage := (datum(original["faellig"]) - datum(original["datum"])).days) >= 0:
         neu["faellig"] = faellig_am(neu["datum"], tage)
     return neu
 

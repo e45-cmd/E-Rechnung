@@ -136,6 +136,26 @@ class Test(unittest.TestCase):
         self.sp.kunde_speichern(dict(KUNDE))
         self.assertIsNone(protokoll.pruefen(self.sp.db))
 
+    def test_rechnung_ohne_zahlungsziel(self):
+        self.sp.firma_speichern(FIRMA)
+        r = kern.neue_rechnung(self.sp.kunde_speichern(dict(KUNDE)))
+        r.update(positionen=[position()], faellig="")
+        rid = self.sp.rechnung_speichern(r)
+        nr, _ = erechnung.festschreiben(self.sp, rid)  # prüft beide Formate
+        ordner = self.sp.archiv / nr
+        for xml in ((ordner / f"{nr}_XRechnung.xml").read_bytes(),
+                    facturx.get_xml_from_pdf((ordner / f"{nr}_ZUGFeRD.pdf").read_bytes())[1]):
+            self.assertNotIn(b"DueDateDateTime", xml)
+            self.assertIn(b"Zahlbar ohne Abzug.", xml)
+        text = PdfReader(ordner / f"{nr}_ZUGFeRD.pdf").pages[0].extract_text()
+        self.assertIn("Zahlbar ohne Abzug", text)
+        self.assertNotIn("Fällig", text)
+        fest = self.sp.rechnung(rid)
+        self.assertEqual(kern.rechnungsstatus(fest, None, set(), date(2099, 1, 1)), "offen")
+        self.assertEqual(kern.duplikat(fest)["faellig"], "")
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(fest))
+        erechnung.festschreiben(self.sp, sid)
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))

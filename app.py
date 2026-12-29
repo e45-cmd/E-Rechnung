@@ -67,6 +67,9 @@ def artikel_beschriftung(a):
     return f"{a.get('nummer', '')}  {text}".strip() + f"  ({a['preis']} € / {a['einheit']})"
 
 
+OHNE_ZIEL = "Ohne Zahlungsziel"
+
+
 class RechnungDialog(Dialog):
     def __init__(self, app, rechnung):
         self.angebot = rechnung.get("art") == "angebot"
@@ -116,7 +119,8 @@ class RechnungDialog(Dialog):
         ziel_titel = ttk.Label(kopf, text="Zahlungsziel")
         ziel_titel.grid(row=2, column=0, sticky="w", padx=(0, 6))
         self.ziel = ttk.Combobox(kopf, state="readonly", width=14, values=[
-            f"{t} Tage" for t in kern.ZAHLUNGSZIELE] + ["Eigenes Datum"])
+            f"{t} Tage" for t in kern.ZAHLUNGSZIELE] + [OHNE_ZIEL, "Eigenes Datum"])
+        self.ziel.config(width=18)
         self.ziel.grid(row=2, column=1, sticky="w", pady=2)
         self.ziel.bind("<<ComboboxSelected>>", self.faellig_berechnen)
         if self.angebot:  # ein Angebot hat kein Zahlungsziel
@@ -249,7 +253,9 @@ class RechnungDialog(Dialog):
 
     def faellig_berechnen(self, *_):
         """Gewähltes Zahlungsziel auf das Rechnungsdatum anwenden."""
-        if self.ziel.current() < len(kern.ZAHLUNGSZIELE):
+        if self.ziel.get() == OHNE_ZIEL:
+            self.v["faellig"].set("")
+        elif self.ziel.current() < len(kern.ZAHLUNGSZIELE):
             try:
                 faellig = kern.faellig_am(self.v["datum"].get(), kern.ZAHLUNGSZIELE[self.ziel.current()])
             except (kern.Fehler, OverflowError):
@@ -258,7 +264,10 @@ class RechnungDialog(Dialog):
 
     def ziel_anzeigen(self, *_):
         tage = kern.zahlungsziel(self.v["datum"].get(), self.v["faellig"].get())
-        self.ziel.set(f"{tage} Tage" if tage else "Eigenes Datum")
+        if not self.v["faellig"].get().strip():
+            self.ziel.set(OHNE_ZIEL)
+        else:
+            self.ziel.set(f"{tage} Tage" if tage else "Eigenes Datum")
 
     def artikel_gewaehlt(self, a):
         """Füllt die Eingabefelder; die Position ist eine Kopie und bleibt änderbar."""
@@ -383,7 +392,8 @@ class RechnungDialog(Dialog):
             raise kern.Fehler("Bitte einen Kunden aus der Liste wählen.")
         self.r["kunde_id"] = self.kunde.wert_id
         for s, v in self.v.items():
-            kern.datum(v.get())
+            if not (s == "faellig" and not self.angebot and self.ziel.get() == OHNE_ZIEL):
+                kern.datum(v.get())
             self.r[s] = v.get().strip()
         self.r.update(self.texte())
         sp = self.app.speicher

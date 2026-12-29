@@ -157,7 +157,8 @@ def baue_xml(rechnung, firma, kunde, art):
         _e(t, "ram:RateApplicablePercent", _d(g["satz"]))
     zb = _e(ab, "ram:SpecifiedTradePaymentTerms")
     _e(zb, "ram:Description", zahlungstext(rechnung))
-    _datum(zb, "ram:DueDateDateTime", rechnung["faellig"])
+    if rechnung["faellig"]:  # sonst genügt die Zahlungsbedingung (BR-CO-25)
+        _datum(zb, "ram:DueDateDateTime", rechnung["faellig"])
     su = _e(ab, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _e(su, "ram:LineTotalAmount", _d(s["netto"]))
     _e(su, "ram:TaxBasisTotalAmount", _d(s["netto"]))
@@ -176,7 +177,8 @@ def baue_xml(rechnung, firma, kunde, art):
 def zahlungstext(rechnung):
     if rechnung.get("storno_zu"):
         return "Stornorechnung: Der Betrag wird gutgeschrieben bzw. verrechnet."
-    return f"Zahlbar ohne Abzug bis {rechnung['faellig']}."
+    bis = f" bis {rechnung['faellig']}" if rechnung["faellig"] else ""
+    return f"Zahlbar ohne Abzug{bis}."
 
 
 @functools.lru_cache(maxsize=None)

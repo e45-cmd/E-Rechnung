@@ -45,7 +45,7 @@ def fusszeile_automatisch(firma):
 def platzhalter(text, rechnung, kunde, betrag):
     """Setzt {nummer}, {betrag} usw. ein – im PDF und im XML gleich."""
     for k, wert in (("{nummer}", rechnung["nummer"]), ("{datum}", rechnung["datum"]),
-                    ("{faellig}", rechnung["faellig"]), ("{betrag}", betrag),
+                    ("{faellig}", rechnung["faellig"] or "–"), ("{betrag}", betrag),
                     ("{kunde}", kunde["name"])):
         text = text.replace(k, wert)
     return text.strip()
@@ -395,7 +395,7 @@ def _angaben(rechnung, firma, kunde):
         angaben.append(("Gültig bis", rechnung["faellig"]))
     else:
         angaben.append(("Leistungsdatum", rechnung["leistungsdatum"]))
-        if not storno:
+        if not storno and rechnung["faellig"]:
             angaben.append(("Fällig am", rechnung["faellig"]))
     if kunde.get("referenz"):
         angaben.append(("Ihre Referenz", kunde["referenz"]))
@@ -475,7 +475,8 @@ def _schluss(pdf, text, rechnung, firma, v, s, ersetze):
     elif storno:
         text("Stornorechnung: Der Betrag wird gutgeschrieben bzw. verrechnet.")
     else:
-        text(f"Zahlbar ohne Abzug bis {rechnung['faellig']} auf IBAN {firma['iban']}.")
+        bis = f" bis {rechnung['faellig']}" if rechnung["faellig"] else ""
+        text(f"Zahlbar ohne Abzug{bis} auf IBAN {firma['iban']}.")
     for absatz in (rechnung["notiz"].strip(), ersetze(v["schlusstext"])):
         if absatz:
             pdf.ln(3)
@@ -568,7 +569,7 @@ def _fluss_klassisch(pdf, text, rechnung, v, s, betreff, einleitung, schlusstext
         text(RC_HINWEIS + ".")
     text(f"Dieses Angebot ist gültig bis {rechnung['faellig']}." if angebot
          else "Stornorechnung: Der Betrag wird gutgeschrieben bzw. verrechnet." if storno
-         else f"Zahlbar ohne Abzug bis {rechnung['faellig']}.")
+         else "Zahlbar ohne Abzug" + (f" bis {rechnung['faellig']}." if rechnung["faellig"] else "."))
     for absatz in (rechnung["notiz"].strip(), schlusstext):
         if absatz:
             pdf.ln(3)

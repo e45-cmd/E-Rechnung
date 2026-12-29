@@ -4,6 +4,7 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- Rechnungen **ohne Zahlungsziel**: kein Fälligkeitsdatum, nie „überfällig“
 - Reiter **Protokoll**: hält fest, wer wann was angelegt, geändert, gelöscht, festgeschrieben,
   storniert, bezahlt oder gesichert hat; mit Suche und CSV-Export. Nachträgliche Eingriffe in die
   Einträge werden gemeldet

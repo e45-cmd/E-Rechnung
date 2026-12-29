@@ -14,6 +14,8 @@ Werbung.
 - **Angebote**, die sich in eine Rechnung umwandeln lassen
 - **Kunden- und Artikellisten** mit Suche
 - **Eigene Vorlagen** mit Logo, Texten und Fußzeile; Bausteine per Maus anordnen
+- **Zahlungsziel** 7, 14, 30 Tage, eigenes Datum oder ohne Zahlungsziel („Zahlbar ohne Abzug.“);
+  der Platzhalter `{faellig}` zeigt dann „–“
 - **Zahlungen vermerken** und offene oder überfällige Beträge sehen
 - **Fremde E-Rechnungen prüfen** (ZUGFeRD/Factur-X, CII- und UBL-XML)
 - **Sicherung** als ZIP-Datei mit Wiederherstellung

@@ -174,6 +174,19 @@ class Oberflaeche(unittest.TestCase):
         d.v["datum"].set("02.12.2026")
         self.assertEqual(d.v["faellig"].get(), "20.12.2026")
 
+    def test_ohne_zahlungsziel(self):
+        d = self.entwurf(["A"])
+        d.ziel.set(app.OHNE_ZIEL)
+        d.faellig_berechnen()
+        d.v["datum"].set("01.12.2026")
+        self.assertEqual(d.v["faellig"].get(), "")
+        d.speichern()
+        d = app.RechnungDialog(self.app, self.sp.rechnung(d.r["id"]))
+        self.assertEqual(d.ziel.get(), app.OHNE_ZIEL)
+        d.ziel.set("Eigenes Datum")
+        with self.assertRaises(kern.Fehler):  # eigenes Datum, aber keines angegeben
+            d.speichern()
+
     def test_vorschau_folgt_den_eingaben(self):
         d = self.entwurf()
         d.p["text"].set("Neue Leistung")
