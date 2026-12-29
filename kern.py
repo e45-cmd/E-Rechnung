@@ -188,6 +188,12 @@ def suchen(eintraege, text, felder):
                                           e[felder[0]].casefold()))
 
 
+# Auswahl in dieser Reihenfolge; nur Währungen mit zwei Nachkommastellen
+WAEHRUNGEN = {"EUR": "Euro €", "USD": "US-Dollar $", "CHF": "Franken CHF", "GBP": "Pfund £",
+              "DKK": "Dän. Krone DKK", "SEK": "Schwed. Kr. SEK", "NOK": "Norw. Krone NOK",
+              "PLN": "Złoty PLN", "CZK": "Tsch. Krone CZK"}
+
+
 class Fehler(Exception):
     """Fehler mit einer Meldung für die Oberfläche."""
 
@@ -219,9 +225,44 @@ def rund(wert):
     return wert.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def euro(wert):
+def waehrung(daten):
+    """Währungscode eines Belegs oder Artikels; ohne Angabe Euro."""
+    return daten.get("waehrung") or "EUR"
+
+
+def waehrungszeichen(code):
+    return "€" if code == "EUR" else code
+
+
+def waehrung_von_auswahl(beschriftung):
+    return next(code for code, text in WAEHRUNGEN.items() if text == beschriftung)
+
+
+def geld(wert, code="EUR"):
     s = f"{rund(wert):,.2f}"
-    return s.replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".") + " " + waehrungszeichen(code)
+
+
+def euro(wert):
+    return geld(wert)
+
+
+def kurs(rechnung):
+    """Umrechnungskurs „1 EUR = x“. Eigenes Lesen: In „1.083“ trennt der Punkt Nachkommastellen."""
+    try:
+        wert = Decimal(str(rechnung.get("kurs", "")).strip().replace(",", "."))
+    except InvalidOperation:
+        wert = Decimal(0)
+    if not wert.is_finite() or wert <= 0:
+        raise Fehler(f"Umrechnungskurs angeben: 1 EUR = ? {waehrung(rechnung)}")
+    return wert
+
+
+def steuer_in_euro(rechnung, steuer):
+    """Die Umsatzsteuer in Euro, wenn ein Beleg in anderer Währung Steuer ausweist, sonst None."""
+    if waehrung(rechnung) == "EUR" or not steuer:
+        return None
+    return rund(steuer / kurs(rechnung))
 
 
 def berechne(rechnung, kleinunternehmer):
@@ -260,7 +301,7 @@ def lohnhinweis(rechnung, vorlage):
     if ku and text == VORLAGE_STANDARD["lohnhinweis"]:  # ohne Umsatzsteuer gibt es nichts aufzuteilen
         text = "Im Rechnungsbetrag sind Arbeitskosten von {lohn_brutto} enthalten."
     for name, wert in lohn.items():
-        text = text.replace(f"{{lohn_{name}}}", euro(wert))
+        text = text.replace(f"{{lohn_{name}}}", geld(wert, waehrung(rechnung)))
     return text.strip()
 
 
@@ -347,6 +388,13 @@ def pruefe(rechnung, firma, kunde):
         fehlt.append("Firma: IBAN ist ungültig (Prüfziffer stimmt nicht)")
     if not rechnung["positionen"]:
         fehlt.append("Mindestens eine Position")
+    if (waehrung(rechnung) != "EUR"
+            and not rechnung.get("kleinunternehmer", firma.get("kleinunternehmer"))
+            and any(str(p.get("satz", "0")) != "0" for p in rechnung["positionen"])):
+        try:
+            kurs(rechnung)
+        except Fehler as e:
+            fehlt.append(f"{e} (die Umsatzsteuer muss auch in Euro auf der Rechnung stehen)")
     for i, p in enumerate(rechnung["positionen"], 1):
         if not p["text"].strip():
             fehlt.append(f"Position {i}: Beschreibung")
@@ -690,6 +738,8 @@ class Speicher:
         preis = zahl(a["preis"])
         if preis < 0 or -preis.as_tuple().exponent > 4:
             raise Fehler("Der Preis darf nicht negativ sein und höchstens 4 Nachkommastellen haben.")
+        if waehrung(a) not in WAEHRUNGEN:
+            raise Fehler(f"Unbekannte Währung: {a['waehrung']}")
         daten = json.dumps({x: y for x, y in a.items() if x != "id"})
         bisher = next((x for x in self.artikel() if x["id"] == a.get("id")), None)
         with self.db:
@@ -1102,7 +1152,7 @@ def duplikat(original):
     neu = (neues_angebot if original.get("art") == "angebot" else neue_rechnung)(original["kunde_id"])
     for feld in ("betreff", "freitext", "notiz", "vorlage_id"):
         neu[feld] = original.get(feld, neu[feld])
-    for feld in ("lohnhinweis", "ohne_anlagen"):
+    for feld in ("lohnhinweis", "ohne_anlagen", "waehrung"):  # der Kurs gilt nur für seinen Tag
         if feld in original:
             neu[feld] = original[feld]
     neu["positionen"] = [{k: p[k] for k in ("text", "menge", "preis", "einheit", "satz", "arbeit") if k in p}
@@ -1145,8 +1195,9 @@ def pruefe_storno(storno, rechnungen):
     if nummer in stornierte_nummern(rechnungen):
         raise Fehler(f"{nummer} ist bereits storniert.")
     soll = storno_entwurf(original)
-    felder = ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer")
-    if bool(storno.get("test")) != bool(soll.get("test")) or any(storno.get(f) != soll[f] for f in felder):
+    felder = ("kunde_id", "leistungsdatum", "positionen", "kleinunternehmer", "waehrung", "kurs")
+    abweichend = any(storno.get(f) != soll.get(f) for f in felder)
+    if bool(storno.get("test")) != bool(soll.get("test")) or abweichend:
         raise Fehler(f"Der Storno-Entwurf weicht von {nummer} ab (Kunde, Leistungsdatum oder "
                      "Positionen).\nBitte den Entwurf löschen und erneut „Stornieren“ wählen.")
 
@@ -1167,5 +1218,8 @@ def storno_entwurf(original):
     if "lohnhinweis" in original:
         r["lohnhinweis"] = original["lohnhinweis"]
     r["kleinunternehmer"] = original["kleinunternehmer"]
+    for feld in ("waehrung", "kurs"):  # der Storno hebt in derselben Währung zum selben Kurs auf
+        if feld in original:
+            r[feld] = original[feld]
     r["notiz"] = f"Storno der Rechnung {original['nummer']} vom {original['datum']}."
     return r

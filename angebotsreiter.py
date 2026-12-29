@@ -99,7 +99,7 @@ def angebote_reiter(app, eltern, dialog):
                 "kleinunternehmer", False)
             tab.insert("", "end", iid=str(a["id"]), values=(
                 a["nummer"] or "–", a["datum"], kunde.get("name", "?"),
-                kern.euro(kern.berechne(a, ku)["brutto"]), a["faellig"],
+                kern.geld(kern.berechne(a, ku)["brutto"], kern.waehrung(a)), a["faellig"],
                 angebot.status(a, rechnungen)))
 
     laden.tabelle = tab

@@ -14,16 +14,20 @@ class ArtikelDialog(Dialog):
         self.v = {}
         felder = (("nummer", "Artikelnummer", None), ("text", "Beschreibung *", None),
                   ("einheit", "Einheit", list(kern.EINHEITEN)), ("preis", "Preis netto *", None),
+                  ("waehrung", "Standardwährung", list(kern.WAEHRUNGEN.values())),
                   ("satz", "USt % (0 = Reverse Charge EU)", kern.SAETZE))
         vorgabe = {"einheit": "Stück", "satz": "19"}
         for i, (s, titel, werte) in enumerate(felder):
+            wert = artikel.get(s, vorgabe.get(s, ""))
+            if s == "waehrung":
+                wert = kern.WAEHRUNGEN[kern.waehrung(artikel)]
             ttk.Label(self.rahmen, text=titel).grid(row=i, column=0, sticky="w", pady=2, padx=(0, 10))
-            self.v[s] = tk.StringVar(value=artikel.get(s, vorgabe.get(s, "")))
+            self.v[s] = tk.StringVar(value=wert)
             if s == "text":
                 feld = Textfeld(self.rahmen, self.v[s], width=50, height=4)
             elif werte:
                 feld = ttk.Combobox(self.rahmen, textvariable=self.v[s], values=werte,
-                                    state="readonly", width=12)
+                                    state="readonly", width=16 if s == "waehrung" else 12)
             else:
                 feld = ttk.Entry(self.rahmen, textvariable=self.v[s], width=44)
             feld.grid(row=i, column=1, sticky="w", pady=2)
@@ -40,6 +44,9 @@ class ArtikelDialog(Dialog):
 
     def speichern(self):
         a = {s: v.get().strip() for s, v in self.v.items()}
+        a["waehrung"] = kern.waehrung_von_auswahl(a["waehrung"])
+        if a["waehrung"] == "EUR":
+            del a["waehrung"]  # ohne Angabe gilt Euro, so bleiben ältere Artikel unverändert
         if self.arbeit.get():
             a["arbeit"] = "1"
         if self.artikel.get("id"):

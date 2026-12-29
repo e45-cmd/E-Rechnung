@@ -6,6 +6,7 @@ import kern
 from auswahlfeld import Auswahlfeld
 from datumsfeld import Datumsfeld
 from dialoge import Dialog, Textfeld, knoepfe, kontextmenue, tabelle
+import meldung as messagebox
 from vorschau import Vorschau, entwurf_pdf
 
 
@@ -16,7 +17,8 @@ def kunde_beschriftung(k):
 
 def artikel_beschriftung(a):
     text = kern.einzeilig(a["text"])
-    return f"{a.get('nummer', '')}  {text}".strip() + f"  ({a['preis']} € / {a['einheit']})"
+    zeichen = kern.waehrungszeichen(kern.waehrung(a))
+    return f"{a.get('nummer', '')}  {text}".strip() + f"  ({a['preis']} {zeichen} / {a['einheit']})"
 
 
 OHNE_ZIEL = "Ohne Zahlungsziel"
@@ -130,7 +132,7 @@ class RechnungDialog(Dialog):
         ein = ttk.Frame(unten)
         ein.pack(fill="x")
         self.p = {s: tk.StringVar() for s in ("text", "menge", "preis", "einheit", "satz")}
-        for i, titel in enumerate(("Beschreibung", "Menge", "Einheit", "Preis netto", "USt %")):
+        for i, titel in enumerate(("Beschreibung", "Menge", "Einheit", "Preis netto", "Währung", "USt %")):
             ttk.Label(ein, text=titel).grid(row=0, column=i, sticky="w")
         self.beschreibung = Textfeld(ein, self.p["text"], width=44,
                                      height=3 if self.winfo_screenheight() >= 900 else 2)
@@ -140,9 +142,13 @@ class RechnungDialog(Dialog):
                      state="readonly", width=9).grid(row=1, column=2, padx=(0, 4), sticky="n")
         ttk.Entry(ein, textvariable=self.p["preis"], width=12).grid(row=1, column=3, padx=(0, 4), sticky="n")
         ttk.Combobox(ein, textvariable=self.p["satz"], values=kern.SAETZE,
-                     state="readonly", width=5).grid(row=1, column=4, sticky="n")
+                     state="readonly", width=5).grid(row=1, column=5, sticky="n")
+        # Gilt für den ganzen Beleg: Eine E-Rechnung kennt nur eine Währung
+        self.waehrung = tk.StringVar(self)
+        ttk.Combobox(ein, textvariable=self.waehrung, values=list(kern.WAEHRUNGEN.values()),
+                     state="readonly", width=13).grid(row=1, column=4, padx=(0, 4), sticky="n")
         ttk.Label(ein, text="0 % = Reverse Charge (EU)", foreground="gray").grid(
-            row=2, column=3, columnspan=2, sticky="e")
+            row=2, column=3, columnspan=3, sticky="e")
         self.p["arbeit"] = tk.StringVar(self)
         ttk.Checkbutton(ein, text="Arbeitskosten", variable=self.p["arbeit"], onvalue="1",
                         offvalue="").grid(row=2, column=1, columnspan=2, sticky="nw")
@@ -177,6 +183,10 @@ class RechnungDialog(Dialog):
         self.anlagenrahmen = ttk.Frame(unten)
         self.anlagenrahmen.pack(fill="x")
         self.anlagen_zeigen()
+        self.kursrahmen = ttk.Frame(unten)
+        self.kursrahmen.pack(anchor="e")
+        self.kurs = tk.StringVar(self, value=rechnung.get("kurs", ""))
+        self.kurs.trace_add("write", self.kurs_geaendert)
         self.summe = ttk.Label(unten, font=("Segoe UI", 10, "bold"))
         self.summe.pack(anchor="e", pady=8)
         self.speicherknoepfe = knoepfe(unten, ("Entwurf speichern", self.speichern),
@@ -200,7 +210,8 @@ class RechnungDialog(Dialog):
         offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))
         return (self.kunde.text.get(), self.vorlage.get(), [v.get() for v in self.v.values()],
                 self.texte(), self.lohn.get(), self.test.get(), self.r.get("angebot"),
-                self.r.get("ohne_anlagen", []), [dict(p) for p in self.r["positionen"]], offen)
+                self.r.get("ohne_anlagen", []), self.r.get("waehrung"), self.r.get("kurs"),
+                [dict(p) for p in self.r["positionen"]], offen)
 
     def ins_bild_ruecken(self):
         """Beim ersten Öffnen nicht über den rechten oder unteren Bildschirmrand ragen."""
@@ -321,11 +332,13 @@ class RechnungDialog(Dialog):
             self.p[s].set(a[s])
         self.p["arbeit"].set(a.get("arbeit", ""))
         self.p["menge"].set("1")
+        self.waehrung.set(kern.WAEHRUNGEN[kern.waehrung(a)])
 
     def leeren(self):
         for s, wert in (("text", ""), ("menge", "1"), ("preis", ""), ("einheit", "Stunde"), ("satz", "19"),
                         ("arbeit", "")):
             self.p[s].set(wert)
+        self.waehrung.set(kern.WAEHRUNGEN[kern.waehrung(self.r)])
         self.artikelwahl.setzen(None)
         self.abwaehlen()
 
@@ -338,9 +351,52 @@ class RechnungDialog(Dialog):
                 self.tab.selection_set(str(i))
                 self.tab.see(str(i))
         s = kern.berechne(self.r, self.ku())
-        self.summe["text"] = (f"Netto {kern.euro(s['netto'])}    USt {kern.euro(s['steuer'])}    "
-                              f"Gesamt {kern.euro(s['brutto'])}")
+        code = kern.waehrung(self.r)
+        self.summe["text"] = (f"Netto {kern.geld(s['netto'], code)}    USt {kern.geld(s['steuer'], code)}    "
+                              f"Gesamt {kern.geld(s['brutto'], code)}")
+        self.kurs_zeigen(s["steuer"])
         self.vorschau.aktualisieren()
+
+    def kurs_zeigen(self, steuer):
+        """Weist eine Rechnung in fremder Währung Steuer aus, muss sie auch in Euro darauf stehen."""
+        code = kern.waehrung(self.r)
+        if self.angebot or code == "EUR" or not steuer:
+            for kind in self.kursrahmen.winfo_children():
+                kind.destroy()
+            self.kursrahmen.config(height=1)  # sonst bliebe die alte Höhe stehen
+            return
+        if not self.kursrahmen.winfo_children():
+            ttk.Label(self.kursrahmen, text="Umrechnungskurs: 1 EUR =").pack(side="left")
+            feld = ttk.Entry(self.kursrahmen, textvariable=self.kurs, width=10)
+            feld.pack(side="left", padx=4)
+            ttk.Label(self.kursrahmen).pack(side="left")
+            if self.r.get("storno_zu"):  # der Kurs des Originals
+                feld.state(["disabled"])
+        self.kursrahmen.winfo_children()[2]["text"] = f"{code}  (für die USt in Euro)"
+
+    def kurs_geaendert(self, *_):
+        if self.kurs.get().strip():
+            self.r["kurs"] = self.kurs.get().strip()
+        else:
+            self.r.pop("kurs", None)
+        self.vorschau.aktualisieren()
+
+    def waehrung_uebernehmen(self, andere):
+        """Die in der Eingabe gewählte Währung für den ganzen Beleg übernehmen; False bei „Nein“."""
+        neu = kern.waehrung_von_auswahl(self.waehrung.get())
+        if neu == kern.waehrung(self.r):
+            return True
+        if andere and not messagebox.askyesno(
+                "Währung ändern", "Ein Beleg kann nur eine Währung haben. Sollen alle Positionen "
+                f"in {neu} gelten?\n\nDie Preise werden nicht umgerechnet, bitte prüfe sie.",
+                parent=self):
+            return False
+        if neu == "EUR":
+            self.r.pop("waehrung", None)
+        else:
+            self.r["waehrung"] = neu
+        self.kurs.set("")  # ein Kurs gilt nur für seine Währung
+        return True
 
     def index(self):
         a = self.tab.selection()
@@ -354,6 +410,7 @@ class RechnungDialog(Dialog):
             self.geladen = self.r["positionen"][i]
             for s, v in self.p.items():
                 v.set(self.geladen.get(s, ""))
+            self.waehrung.set(kern.WAEHRUNGEN[kern.waehrung(self.r)])
         self.knopfzustand()
 
     def knopfzustand(self):
@@ -367,8 +424,9 @@ class RechnungDialog(Dialog):
 
     def geaendert(self):
         """Weichen die Eingabefelder von der gewählten Position ab?"""
-        return self.geladen is not None and any(
-            v.get().strip() != self.geladen.get(s, "") for s, v in self.p.items())
+        return self.geladen is not None and (
+            self.waehrung.get() != kern.WAEHRUNGEN[kern.waehrung(self.r)]
+            or any(v.get().strip() != self.geladen.get(s, "") for s, v in self.p.items()))
 
     def verschieben(self, von, nach):
         positionen = self.r["positionen"]
@@ -412,14 +470,20 @@ class RechnungDialog(Dialog):
         return p
 
     def hinzu(self):
-        self.r["positionen"].append(self.eingabe())
+        p = self.eingabe()
+        if not self.waehrung_uebernehmen(andere=len(self.r["positionen"])):
+            return
+        self.r["positionen"].append(p)
         self.leeren()
         self.zeigen()
 
     def aendern(self):
         i = self.index()
         if i is not None:
-            self.r["positionen"][i] = self.eingabe()
+            p = self.eingabe()
+            if not self.waehrung_uebernehmen(andere=len(self.r["positionen"]) - 1):
+                return
+            self.r["positionen"][i] = p
             self.leeren()
             self.zeigen()
 

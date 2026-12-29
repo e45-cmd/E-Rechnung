@@ -9,7 +9,8 @@ from fpdf.enums import PDFResourceType, TableBordersLayout
 from fpdf.fonts import FontFace
 from PIL import Image
 
-from kern import KU_HINWEIS, LAENDER, RC_HINWEIS, Fehler, berechne, euro, lohnhinweis, telefon
+from kern import (KU_HINWEIS, LAENDER, RC_HINWEIS, Fehler, berechne, euro, geld, lohnhinweis,
+                  steuer_in_euro, telefon, waehrung, waehrungszeichen)
 
 # Schriften, die Windows mitbringt: (normal, fett, kursiv, fett-kursiv)
 SCHRIFTEN = {
@@ -169,7 +170,7 @@ def baue_pdf(rechnung, firma, kunde, v, info=None):
     rand = float(v["rand"])
     pdf.set_margins(rand, 12, rand)
 
-    betrag = euro(s["brutto"])
+    betrag = geld(s["brutto"], waehrung(rechnung))
     standardtitel = "Angebot" if angebot else "Stornorechnung" if storno else "Rechnung"
     # Die Überschrift einer Rechnungsvorlage gilt nicht für Angebot und Storno
     titel = (v["titel"].strip() if not (angebot or storno) or eigene_art else "") or standardtitel
@@ -495,19 +496,20 @@ def _angabenblock(pdf, angaben, gr, x, w_titel, w_wert, fmt):
     pdf.set_text_color(*pdf.grundfarbe)
 
 
-def _tabellenzeile(nr, p):
-    einzel = (f"{p['preis_d']:f}".replace(".", ",") + " €"
-              if -p["preis_d"].as_tuple().exponent > 2 else euro(p["preis_d"]))
+def _tabellenzeile(nr, p, code):
+    einzel = (f"{p['preis_d']:f}".replace(".", ",") + " " + waehrungszeichen(code)
+              if -p["preis_d"].as_tuple().exponent > 2 else geld(p["preis_d"], code))
     return {"Pos": str(nr), "Beschreibung": p["text"],
             "Menge": f"{p['menge_d']:f}".replace(".", ",") + f" {p['einheit']}",
-            "Einzelpreis": einzel, "USt": f"{p['satz_d']:f} %", "Netto": euro(p["netto"])}
+            "Einzelpreis": einzel, "USt": f"{p['satz_d']:f} %", "Netto": geld(p["netto"], code)}
 
 
 def _schluss(pdf, text, bereich, fliesstext, rechnung, firma, v, s, ersetze):
     """Positionstabelle, Summen und Schlusstexte."""
     gr = float(v["schriftgroesse"])
     ku, storno = rechnung["kleinunternehmer"], bool(rechnung.get("storno_zu"))
-    angebot, betrag = rechnung.get("art") == "angebot", euro(s["brutto"])
+    code = waehrung(rechnung)
+    angebot, betrag = rechnung.get("art") == "angebot", geld(s["brutto"], code)
     kopf, inhalt = v["stile"].get("tabellenkopf", {}), v["stile"].get("positionen", {})
     kopf_gr = float(kopf.get("groesse") or gr - 1)
     inhalt_gr = float(inhalt.get("groesse") or gr - 1)
@@ -520,7 +522,7 @@ def _schluss(pdf, text, bereich, fliesstext, rechnung, firma, v, s, ersetze):
         spalte = [c for c in spalte if c[0] != "USt"]
     if not v["spalte_pos"]:
         spalte = [c for c in spalte if c[0] != "Pos"]
-    zeilen = [_tabellenzeile(nr, p) for nr, p in enumerate(s["positionen"], 1)]
+    zeilen = [_tabellenzeile(nr, p, code) for nr, p in enumerate(s["positionen"], 1)]
     def gross(wert, fmt):
         return wert.upper() if fmt.get("grossbuchstaben") else wert
 
@@ -555,19 +557,25 @@ def _schluss(pdf, text, bereich, fliesstext, rechnung, firma, v, s, ersetze):
 
     h = gr * 0.5
     pdf.ln(4)
-    if pdf.will_page_break(h * (len(s["gruppen"]) + 3) + 4):
+    if pdf.will_page_break(h * (len(s["gruppen"]) + 4) + 4):
         pdf.add_page()
 
     def summe(inhalt):
         text(inhalt, align="R", fmt=bereich("summen"))
 
-    summe(f"Nettobetrag: {euro(s['netto'])}")
+    summe(f"Nettobetrag: {geld(s['netto'], code)}")
     if not ku:
         for g in s["gruppen"]:
-            summe(f"USt {g['satz']} % auf {euro(g['basis'])}: {euro(g['steuer'])}")
+            summe(f"USt {g['satz']} % auf {geld(g['basis'], code)}: {geld(g['steuer'], code)}")
         if len(s["gruppen"]) > 1:
-            summe(f"USt gesamt: {euro(s['steuer'])}")
+            summe(f"USt gesamt: {geld(s['steuer'], code)}")
     text(f"Gesamtbetrag: {betrag}", 7, "B", gr + 2, "R", fmt=bereich("gesamt"))
+    try:
+        in_euro = None if angebot else steuer_in_euro(rechnung, s["steuer"])
+    except Fehler:  # in der Vorschau, solange der Kurs noch fehlt
+        in_euro = None
+    if in_euro is not None:
+        summe(f"USt in Euro: {euro(in_euro)} (Kurs: 1 EUR = {rechnung['kurs']} {code})")
     pdf.ln(5)
     if hinweis := lohnhinweis(rechnung, v):
         fliesstext(hinweis)

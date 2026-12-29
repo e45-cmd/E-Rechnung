@@ -98,6 +98,12 @@ Nummer stellst du je Kreis unter **Einstellungen** → *Nummern und Sicherung* e
 was du selbst ansehen musst. „Bestanden“ heißt: Aufbau und Rechenregeln stimmen, nicht: die Rechnung
 ist inhaltlich richtig.
 
+**Währung.** Jeder Artikel hat eine Standardwährung (Vorgabe Euro). Bei der Position lässt sie sich
+ändern; sie gilt dann für den ganzen Beleg, denn eine E-Rechnung kennt nur eine Währung. Preise werden
+nicht umgerechnet. Weist eine Rechnung in fremder Währung Umsatzsteuer aus, gibst du den Kurs an
+(1 EUR = …), damit die Steuer auch in Euro darauf steht. Welcher Kurs gilt, klärst du mit der
+Steuerberatung.
+
 **Zahlungen** lassen sich nur vollständig vermerken, keine Teilzahlungen.
 
 ## Deine Daten
@@ -123,7 +129,7 @@ Updates. Ein Ordner, den du mit Git geklont hast, wird nicht überschrieben (`gi
 
 ## Grenzen
 
-- Nur Euro; 19 %, 7 %, Kleinunternehmer oder Reverse Charge. Kunden im Ausland sind nur für
+- 19 %, 7 %, Kleinunternehmer oder Reverse Charge. Kunden im Ausland sind nur für
   Leistungen mit Reverse Charge in der EU gedacht, nicht für Warenlieferungen oder Drittländer.
 - Keine Rabatte, Skonto, Abschlagsrechnungen oder Leistungszeiträume.
 - **Nicht GoBD-zertifiziert.** Schreibschutz und Prüfsummen ersetzen kein revisionssicheres Archiv.

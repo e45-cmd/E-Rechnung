@@ -199,7 +199,8 @@ class App(tk.Tk):
         self.atab.delete(*self.atab.get_children())
         for a in self.speicher.artikel():
             self.atab.insert("", "end", iid=str(a["id"]), values=(
-                a.get("nummer", ""), a["text"], a["einheit"], a["preis"], a["satz"]))
+                a.get("nummer", ""), a["text"], a["einheit"],
+                f"{a['preis']} {kern.waehrungszeichen(kern.waehrung(a))}", a["satz"]))
         self.vtab.delete(*self.vtab.get_children())
         for v in self.speicher.vorlagen():
             absender = ("Wie Originalrechnung" if v["art"] == "storno" else
@@ -211,7 +212,7 @@ class App(tk.Tk):
         self.rtab.delete(*self.rtab.get_children())
         rechnungen, zahlungen = self.speicher.rechnungen(), self.speicher.zahlungen()
         stornierte = kern.stornierte_nummern(rechnungen)
-        offen, ueberfaellig = 0, 0
+        offen, ueberfaellig = {}, {}  # je Währung, verschiedene Währungen addiert man nicht
         for r in rechnungen:
             fest = bool(r["nummer"])
             kunde = r["kunde"] if fest else kunden.get(r["kunde_id"], {})
@@ -220,14 +221,20 @@ class App(tk.Tk):
             status = kern.rechnungsstatus(r, zahlungen.get(r["id"]), stornierte)
             brutto = kern.berechne(r, ku)["brutto"]
             if status in ("offen", "überfällig"):
-                offen += brutto
-                ueberfaellig += brutto if status == "überfällig" else 0
+                code = kern.waehrung(r)
+                offen[code] = offen.get(code, 0) + brutto
+                if status == "überfällig":
+                    ueberfaellig[code] = ueberfaellig.get(code, 0) + brutto
             self.rtab.insert("", "end", iid=str(r["id"]), tags=(status,), values=(
-                r["nummer"] or "–", r["datum"], kunde.get("name", "?"), kern.euro(brutto), status,
+                r["nummer"] or "–", r["datum"], kunde.get("name", "?"),
+                kern.geld(brutto, kern.waehrung(r)), status,
                 (r.get("angebot") or {}).get("nummer", "")))
-        self.offen["text"] = f"Offen: {kern.euro(offen)}" if offen else ""
+        def liste(summen):  # Euro zuerst
+            return " + ".join(kern.geld(w, c) for c, w in sorted(summen.items(), key=lambda x: x[0] != "EUR"))
+
+        self.offen["text"] = f"Offen: {liste(offen)}" if offen else ""
         if ueberfaellig:
-            self.offen["text"] += f", davon überfällig: {kern.euro(ueberfaellig)}"
+            self.offen["text"] += f", davon überfällig: {liste(ueberfaellig)}"
         for tab, zeilen in auswahl:  # die Auswahl überlebt das Neubefüllen
             tab.selection_set([z for z in zeilen if tab.exists(z)])
         for pruefen in self.pruefer:

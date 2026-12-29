@@ -12,7 +12,8 @@ from lxml import etree
 import anlagen as anlagenverwaltung
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, TESTFORMAT, TESTHINWEIS, VORLAGE_STANDARD,
                   Fehler, berechne,
-                  datum, euro, formate_ueberschneiden, lohnhinweis, pruefe, pruefe_storno, telefon)
+                  datum, formate_ueberschneiden, geld, lohnhinweis, pruefe, pruefe_storno, steuer_in_euro,
+                  telefon, waehrung)
 from pdf import baue_pdf, platzhalter
 from regelwerk import Regelwerk
 
@@ -101,7 +102,7 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
     for feld in ("betreff", "freitext", "notiz"):
         inhalt = rechnung.get(feld, "").strip()
         if feld == "freitext":
-            inhalt = platzhalter(inhalt, rechnung, kunde, euro(s["brutto"]))
+            inhalt = platzhalter(inhalt, rechnung, kunde, geld(s["brutto"], waehrung(rechnung)))
         if inhalt:
             _e(_e(doc, "ram:IncludedNote"), "ram:Content", inhalt)
     if bezug := rechnung.get("angebot"):
@@ -153,9 +154,12 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
 
     ab = _e(tx, "ram:ApplicableHeaderTradeSettlement")
     _e(ab, "ram:PaymentReference", rechnung["nummer"])
-    _e(ab, "ram:InvoiceCurrencyCode", "EUR")
+    in_euro = steuer_in_euro(rechnung, s["steuer"])
+    if in_euro is not None:  # BT-6: Umsatzsteuer zusätzlich in Euro
+        _e(ab, "ram:TaxCurrencyCode", "EUR")
+    _e(ab, "ram:InvoiceCurrencyCode", waehrung(rechnung))
     zm = _e(ab, "ram:SpecifiedTradeSettlementPaymentMeans")
-    _e(zm, "ram:TypeCode", "58")
+    _e(zm, "ram:TypeCode", "58" if waehrung(rechnung) == "EUR" else "30")  # SEPA nur in Euro
     konto = _e(zm, "ram:PayeePartyCreditorFinancialAccount")
     _e(konto, "ram:IBANID", _iban(firma["iban"]))
     _e(konto, "ram:AccountName", firma.get("kontoinhaber", "").strip() or firma["name"].strip())
@@ -180,7 +184,9 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
     su = _e(ab, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _e(su, "ram:LineTotalAmount", _d(s["netto"]))
     _e(su, "ram:TaxBasisTotalAmount", _d(s["netto"]))
-    _e(su, "ram:TaxTotalAmount", _d(s["steuer"]), currencyID="EUR")
+    _e(su, "ram:TaxTotalAmount", _d(s["steuer"]), currencyID=waehrung(rechnung))
+    if in_euro is not None:
+        _e(su, "ram:TaxTotalAmount", _d(in_euro), currencyID="EUR")  # BT-111
     _e(su, "ram:GrandTotalAmount", _d(s["brutto"]))
     _e(su, "ram:DuePayableAmount", _d(s["brutto"]))
     if storno:

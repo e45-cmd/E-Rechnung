@@ -73,6 +73,37 @@ class Oberflaeche(unittest.TestCase):
             self.app.update()
             time.sleep(0.02)
 
+    def test_waehrung_je_artikel_und_beleg(self):
+        self.sp.artikel_speichern({"text": "Lizenz", "preis": "10", "satz": "19", "einheit": "Stück",
+                                   "waehrung": "CHF"})
+        d = self.entwurf(["Beratung"])
+        artikel = next(a for a in self.sp.artikel() if a["text"] == "Lizenz")
+        self.assertIn("10 CHF", rechnungsdialog.artikel_beschriftung(artikel))
+        d.artikel_gewaehlt(artikel)
+        self.assertEqual(d.waehrung.get(), "Franken CHF")
+        d.hinzu()  # „Nein“ auf die Rückfrage: alles bleibt, wie es war
+        self.assertEqual((len(d.r["positionen"]), d.r.get("waehrung")), (1, None))
+        with mock.patch("meldung.askyesno", lambda *a, **k: True):
+            d.hinzu()
+        self.lauf()
+        self.assertEqual((len(d.r["positionen"]), d.r["waehrung"]), (2, "CHF"))
+        self.assertIn("CHF", d.summe["text"])
+        self.assertTrue(d.kursrahmen.winfo_children())
+        d.kurs.set("0,95")
+        self.assertEqual(d.r["kurs"], "0,95")
+
+        d.tab.selection_set("0")  # auch nachträglich änderbar
+        self.lauf()
+        d.waehrung.set("Euro €")
+        self.assertTrue(d.geaendert())
+        with mock.patch("meldung.askyesno", lambda *a, **k: True):
+            d.aendern()
+        self.lauf()
+        self.assertNotIn("waehrung", d.r)
+        self.assertNotIn("kurs", d.r)
+        self.assertFalse(d.kursrahmen.winfo_children())
+        d.destroy()
+
     def entwurf(self, texte="", kunde=True):
         r = kern.neue_rechnung(self.sp.kunden()[0]["id"] if kunde else None)
         r["positionen"] = [position(t) for t in texte]

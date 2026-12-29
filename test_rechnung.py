@@ -63,6 +63,45 @@ class Test(unittest.TestCase):
             print("\nHinweise:", hinweise)
         return rid, nr, self.sp.ordner / "archiv" / nr
 
+    def test_rechnung_in_fremder_waehrung(self):
+        self.sp.firma_speichern(FIRMA)
+        kid = self.sp.kunde_speichern(dict(KUNDE))
+        r = kern.neue_rechnung(kid)
+        r.update(waehrung="CHF", positionen=[position(menge="1", preis="100")])
+        rid = self.sp.rechnung_speichern(r)
+        with self.assertRaisesRegex(kern.Fehler, "Umrechnungskurs"):  # USt muss auch in Euro dastehen
+            erechnung.festschreiben(self.sp, rid)
+        r.update(id=rid, kurs="0,95")
+        self.sp.rechnung_speichern(r)
+        nummer, _ = erechnung.festschreiben(self.sp, rid)  # prüft beide Formate gegen die Regeln
+        ordner = self.sp.ordner / "archiv" / nummer
+        xml = (ordner / f"{nummer}_XRechnung.xml").read_text("utf-8")
+        for teil in (">CHF</ram:InvoiceCurrencyCode>", ">EUR</ram:TaxCurrencyCode>",
+                     'currencyID="CHF">19.00<', 'currencyID="EUR">20.00<', ">30</ram:TypeCode>"):
+            self.assertIn(teil, xml)
+        inhalt = "".join(s.extract_text() for s in PdfReader(ordner / f"{nummer}_ZUGFeRD.pdf").pages)
+        self.assertIn("119,00 CHF", inhalt)
+        self.assertIn("USt in Euro: 20,00 € (Kurs: 1 EUR = 0,95 CHF)", inhalt)
+        self.assertNotIn("119,00 €", inhalt)
+
+        storno = kern.storno_entwurf(self.sp.rechnung(rid))  # gleiche Währung, gleicher Kurs
+        self.assertEqual((storno["waehrung"], storno["kurs"]), ("CHF", "0,95"))
+        sid = self.sp.rechnung_speichern(storno)
+        erechnung.festschreiben(self.sp, sid)
+        self.assertEqual(kern.duplikat(self.sp.rechnung(rid))["waehrung"], "CHF")
+        self.assertNotIn("kurs", kern.duplikat(self.sp.rechnung(rid)))  # der Kurs gilt nur für seinen Tag
+
+    def test_waehrung_bei_artikeln_und_betraegen(self):
+        self.assertEqual(next(iter(kern.WAEHRUNGEN.values())), "Euro €")
+        self.assertEqual(kern.geld(Decimal("1234.5")), "1.234,50 €")
+        self.assertEqual(kern.geld(Decimal("1234.5"), "USD"), "1.234,50 USD")
+        self.assertEqual(kern.kurs({"kurs": "1.083", "waehrung": "USD"}), Decimal("1.083"))
+        for falsch in ("", "0", "-1", "abc"):
+            with self.assertRaises(kern.Fehler):
+                kern.kurs({"kurs": falsch, "waehrung": "USD"})
+        with self.assertRaisesRegex(kern.Fehler, "Währung"):
+            self.sp.artikel_speichern({"text": "X", "preis": "1", "waehrung": "XXX"})
+
     def test_protokoll_je_aktion_genau_ein_eintrag(self):
         def neu(tun):
             vorher = len(protokoll.eintraege(self.sp.db))

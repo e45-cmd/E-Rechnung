@@ -49,6 +49,6 @@ def pruef_reiter(app, eltern):
     feld.tag_configure("fehler", foreground="#b00020")
     feld.tag_configure("offen", foreground="#6a6a6a")
     feld.tag_configure("erklaerung", foreground="#555555", lmargin1=18, lmargin2=18)
-    zeigen("Noch keine Datei geprüft.\n\nNie geprüft – das bleibt immer deine Aufgabe:\n"
+    zeigen("Noch keine Datei geprüft.\n\nWird nicht geprüft:\n"
            + "\n".join(f"• {t}" for t in pruefung.NIE_GEPRUEFT + pruefung.NIE_BEIM_PDF))
     return feld

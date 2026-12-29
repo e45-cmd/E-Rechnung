@@ -68,6 +68,8 @@ def rechnung_aus(angebot):
     r["betreff"] = angebot.get("betreff", "")
     r["vorlage_id"] = angebot.get("vorlage_id")
     r["positionen"] = [dict(p) for p in angebot["positionen"]]
+    if "waehrung" in angebot:
+        r["waehrung"] = angebot["waehrung"]
     if "lohnhinweis" in angebot:
         r["lohnhinweis"] = angebot["lohnhinweis"]
     r["angebot"] = {"nummer": angebot["nummer"], "datum": angebot["datum"]}

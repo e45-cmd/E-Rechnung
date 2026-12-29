@@ -2,6 +2,13 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.3.0 – 29.12.2026
+
+- **Währungen:** Artikel haben eine Standardwährung; bei der Position lässt sie sich für den ganzen
+  Beleg ändern. Rechnungen in fremder Währung mit Umsatzsteuer nennen die Steuer zum angegebenen
+  Kurs auch in Euro
+- Im Reiter „Prüfen“ heißt der Hinweis jetzt „Wird nicht geprüft:“
+
 ## 1.2.0 – 29.12.2026
 
 - **Vorlagen frei gestalten:** je Baustein und Textbereich Schriftart, Größe, Farbe, Fett, Kursiv,
