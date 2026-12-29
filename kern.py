@@ -49,6 +49,8 @@ DATEN = datenordner()
 # Liegt immer im Standardordner und merkt sich abweichende Speicherorte.
 EINSTELLUNGEN = DATEN / "einstellungen.json"
 
+SCHRIFTGROESSEN = ("8", "9", "10", "11", "12", "13", "14")
+BAUSTEIN_GROESSEN = ("6", "7", *SCHRIFTGROESSEN, "16", "18", "20")
 VORLAGE_STANDARD = {
     "name": "Standard", "standard": False, "schrift": "Arial", "schriftgroesse": "10",
     "farbe": "#1F4E79", "rand": "20", "logo": "", "logo_name": "", "logo_position": "links",

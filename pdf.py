@@ -198,6 +198,11 @@ def _logomasse(logo):
     return bild, Image.open(bild).size
 
 
+def _zh(mindestens, groesse):
+    """Zeilenhöhe: die bisherige, bei großer Schrift entsprechend mehr."""
+    return max(mindestens, groesse * 0.42)
+
+
 def standard_bausteine(rechnung, firma, kunde, v):
     """Anordnung, solange in der Vorlage nichts verschoben wurde. Sie richtet sich nach dem
     Aussehen (modern oder klassisch) und wächst mit dem Inhalt der jeweiligen Rechnung."""
@@ -261,7 +266,8 @@ def standard_bausteine(rechnung, firma, kunde, v):
     ende = anschrift + 3 * gr * 0.5
     hoehe = len(_angaben(rechnung, firma, kunde)) * gr * 0.5
     if v["angaben_position"] == "rechts":
-        baustein("angaben", 210 - rand - 70, oben, 70)
+        breit = 85 if gr > 11 else 70
+        baustein("angaben", 210 - rand - breit, oben, breit)
         titel_y = max(ende, oben + hoehe) + 10
         baustein("titel", rand, titel_y, 210 - 2 * rand)
         beginn = titel_y + 11
@@ -278,9 +284,10 @@ def standard_bausteine(rechnung, firma, kunde, v):
 def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, bausteine,
                eigene_fusszeile, info):
     """Setzt die Bausteine an ihre Stelle und stellt den Cursor auf den Beginn der Positionen."""
-    gr = float(v["schriftgroesse"])
+    vorlagengroesse = float(v["schriftgroesse"])
     klassisch = v.get("stil") == "klassisch"
-    h, klein = gr * (0.45 if klassisch else 0.5), gr - 3
+    # Nur bei neuen Größen rücken Bausteine nach unten; bisherige Vorlagen bleiben, wie sie sind
+    ausweichen = vorlagengroesse > 11 or any(b.get("groesse") for b in bausteine)
     land = kunde.get("land") or "DE"
     ausland = "" if land == "DE" else f"\n{LAENDER.get(land, land)}"
     logo = v["logo"] or firma.get("logo", "")
@@ -290,8 +297,12 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
         typ, x, breite = b["typ"], b["x"], b["b"]
         seite = {"rechts": "R", "mitte": "C"}.get(b.get("ausrichtung"), "L")
 
+        eigene = float(b["groesse"]) if b.get("groesse") else None
+        gr = eigene or vorlagengroesse
+        h, klein = gr * (0.45 if klassisch else 0.5), eigene or max(6, gr - 3)
+
         def zeile(inhalt, hoehe=None, stil="", groesse=None):
-            text(inhalt, hoehe, stil, groesse, seite, breite, x)
+            text(inhalt, hoehe or h, stil, groesse or gr, seite, breite, x)
 
         pdf.set_y(y)
         if typ == "kopf" and klassisch:
@@ -304,20 +315,20 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
             pdf.set_text_color(0)
         elif typ == "kopf":
             pdf.set_text_color(*pdf.akzent)
-            zeile(firma["name"], 6, "B", gr + 4)
+            zeile(firma["name"], _zh(6, gr + 3), "B", gr + 4)
             pdf.set_text_color(0)
             zeile(f"{firma['strasse']}\n{firma['plz']} {firma['ort']}")
         elif typ == "leistungen":
-            zeile(v["leistungen"].strip() or " ", 3.6, groesse=klein)
+            zeile(v["leistungen"].strip() or " ", _zh(3.6, klein), groesse=klein)
         elif typ == "kontakt":
             zeile("\n".join(f"{name}: {firma[feld]}" for feld, name in (
                 ("telefon", "Tel."), ("mobil", "Mobil"), ("fax", "Fax"), ("email", "E-Mail"))
-                if firma.get(feld)) or " ", 3.6, groesse=klein)
+                if firma.get(feld)) or " ", _zh(3.6, klein), groesse=klein)
         elif typ == "absender" and klassisch:
-            zeile(f"{firma['name']} {v['unterzeile']}".strip(), 3.8, groesse=gr - 2)
-            zeile(f"{firma['strasse']}  {firma['plz']} {firma['ort']}", 3.8, "U", klein)
+            zeile(f"{firma['name']} {v['unterzeile']}".strip(), _zh(3.8, gr - 2), groesse=gr - 2)
+            zeile(f"{firma['strasse']}  {firma['plz']} {firma['ort']}", _zh(3.8, klein), "U", klein)
         elif typ == "absender":
-            zeile(f"{firma['name']} · {firma['strasse']} · {firma['plz']} {firma['ort']}", 4, groesse=7)
+            zeile(f"{firma['name']} · {firma['strasse']} · {firma['plz']} {firma['ort']}", _zh(4, eigene or 7), groesse=eigene or 7)
         elif typ == "anschrift" and klassisch:
             zeile(f"{kunde['name']}\n{kunde['strasse']}\n\n{kunde['plz']} {kunde['ort']}{ausland}",
                   h + 0.5, "B", gr + 1)
@@ -333,7 +344,7 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
                 angaben.append(f"Ihre USt-IdNr.: {kunde['ustid']}")
             if eigene_fusszeile:  # sonst steht die Steuerangabe in der Fußzeile
                 angaben.append(steuerangabe(firma))
-            zeile("\n".join(angaben), 3.8, groesse=klein)
+            zeile("\n".join(angaben), _zh(3.8, klein), groesse=klein)
         elif typ == "angaben":
             titelspalte = min(32, breite * 3 / 7)
             _angabenblock(pdf, _angaben(rechnung, firma, kunde), gr, x, titelspalte, breite - titelspalte)
@@ -344,7 +355,7 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
             pdf.line(x, pdf.get_y(), x + breite, pdf.get_y())
         elif typ == "titel":
             pdf.set_text_color(*pdf.akzent)
-            zeile(f"{titel} {rechnung['nummer']}", 8, "B", gr + 5)
+            zeile(f"{titel} {rechnung['nummer']}", _zh(8, gr + 5), "B", gr + 5)
             pdf.set_text_color(0)
             if betreff:
                 pdf.ln(2)
@@ -354,11 +365,18 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
 
     pdf.set_auto_page_break(False)  # Bausteine stehen fest auf der ersten Seite
     beginn, tiefste = 110, 0
-    for nr, b in enumerate(bausteine):
+    gesetzt = []  # (links, rechts, Unterkante)
+    reihenfolge = enumerate(bausteine)
+    if ausweichen:  # von oben nach unten, damit jeder unter die schon gesetzten passt
+        reihenfolge = sorted(reihenfolge, key=lambda paar: paar[1]["y"])
+    for nr, b in reihenfolge:
         if b["typ"] == "positionen":
             beginn = b["y"]
             continue
         x, y, breite = b["x"], b["y"], b["b"]
+        if ausweichen:
+            y = max([y, *(unten + 1 for links, rechts, unten in gesetzt
+                          if x < rechts - 0.5 and links < x + breite - 0.5)])
         if b["typ"] == "logo":
             inhalt = hoehe = b.get("h", 25)
             if logo:  # in den Kasten einpassen
@@ -381,6 +399,7 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
             hoehe = max(b.get("h", 0), inhalt)
         if info is not None:
             info["hoehen"][nr], info["inhalte"][nr] = hoehe, inhalt
+        gesetzt.append((x, x + breite, y + hoehe))
         tiefste = max(tiefste, y + hoehe)
     pdf.set_auto_page_break(True, pdf.fuss_hoehe + 5)
     # nie über oder direkt an einen Baustein schreiben
@@ -413,6 +432,10 @@ def _angaben(rechnung, firma, kunde):
 
 def _angabenblock(pdf, angaben, gr, x, w_titel, w_wert):
     h = gr * 0.5
+    pdf.set_font("Text", "", gr - 1)
+    noetig = max(pdf.get_string_width(name) for name, _ in angaben) + 2
+    if noetig > w_titel:  # große Schrift: die Beschriftungen brauchen mehr Platz
+        w_titel, w_wert = noetig, max(w_titel + w_wert - noetig, 20)
     for name, wert in angaben:
         pdf.set_font("Text", "", gr - 1)
         zeile_y = pdf.get_y()
@@ -420,6 +443,14 @@ def _angabenblock(pdf, angaben, gr, x, w_titel, w_wert):
         pdf.cell(w_titel, h, name)
         pdf.set_xy(x + w_titel, zeile_y)
         pdf.multi_cell(w_wert, h, wert, new_x="LMARGIN", new_y="NEXT")
+
+
+def _tabellenzeile(nr, p):
+    einzel = (f"{p['preis_d']:f}".replace(".", ",") + " €"
+              if -p["preis_d"].as_tuple().exponent > 2 else euro(p["preis_d"]))
+    return {"Pos": str(nr), "Beschreibung": p["text"],
+            "Menge": f"{p['menge_d']:f}".replace(".", ",") + f" {p['einheit']}",
+            "Einzelpreis": einzel, "USt": f"{p['satz_d']:f} %", "Netto": euro(p["netto"])}
 
 
 def _schluss(pdf, text, rechnung, firma, v, s, ersetze):
@@ -434,6 +465,13 @@ def _schluss(pdf, text, rechnung, firma, v, s, ersetze):
         spalte = [c for c in spalte if c[0] != "USt"]
     if not v["spalte_pos"]:
         spalte = [c for c in spalte if c[0] != "Pos"]
+    zeilen = [_tabellenzeile(nr, p) for nr, p in enumerate(s["positionen"], 1)]
+    if gr > 11:  # große Schrift: jede Zahlenspalte so breit wie ihr längster Eintrag
+        def noetig(name):
+            pdf.set_font("Text", "B", gr - 1)
+            return max(pdf.get_string_width(t) for t in [name, *(z[name] for z in zeilen)]) + 3
+
+        spalte = [(name, breit and max(noetig(name), min(breit, 14)), aus) for name, breit, aus in spalte]
     rest = pdf.epw - sum(c[1] for c in spalte)
     breiten = [c[1] or rest for c in spalte]
     gestreift = v["tabellenstil"] == "gestreift"
@@ -447,12 +485,7 @@ def _schluss(pdf, text, rechnung, firma, v, s, ersetze):
                    cell_fill_color=hell if gestreift else None,
                    cell_fill_mode="ROWS" if gestreift else "NONE", line_height=h + 0.5, v_align="TOP") as tab:
         tab.row([c[0] for c in spalte])
-        for nr, p in enumerate(s["positionen"], 1):
-            einzel = (f"{p['preis_d']:f}".replace(".", ",") + " €"
-                      if -p["preis_d"].as_tuple().exponent > 2 else euro(p["preis_d"]))
-            werte = {"Pos": str(nr), "Beschreibung": p["text"],
-                     "Menge": f"{p['menge_d']:f}".replace(".", ",") + f" {p['einheit']}",
-                     "Einzelpreis": einzel, "USt": f"{p['satz_d']:f} %", "Netto": euro(p["netto"])}
+        for werte in zeilen:
             tab.row([werte[c[0]] for c in spalte])
 
     pdf.ln(4)
@@ -508,7 +541,7 @@ def _kurz(wert):
 def _fluss_klassisch(pdf, text, rechnung, v, s, betreff, einleitung, schlusstext):
     """Betreff, Einleitung, Positionen als Liste und Summen im Briefstil."""
     gr, rand = float(v["schriftgroesse"]), pdf.l_margin
-    h, klein = gr * 0.45, gr - 3
+    h, klein = gr * 0.45, max(6, gr - 3)
     ku, storno = rechnung["kleinunternehmer"], bool(rechnung.get("storno_zu"))
     angebot = rechnung.get("art") == "angebot"
 

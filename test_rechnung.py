@@ -17,6 +17,7 @@ from pypdf import PdfReader, PdfWriter
 import angebot
 import erechnung
 import kern
+import pdf
 import protokoll
 import pruefung
 import sicherung
@@ -181,6 +182,28 @@ class Test(unittest.TestCase):
         self.assertEqual(kern.lohnhinweis({**r, "lohnhinweis": False}, kern.VORLAGE_STANDARD), "")
         self.assertNotIn("USt", kern.lohnhinweis({**r, "kleinunternehmer": True}, kern.VORLAGE_STANDARD))
         self.assertEqual(kern.lohnhinweis(r, {"lohnhinweis": "Lohn {lohn_netto}"}), "Lohn 2.500,00 €")
+
+    def test_schriftgroesse_je_baustein_und_keine_ueberlappung(self):
+        firma = {**FIRMA, "logo": ""}
+        r = {**kern.neue_rechnung(1), "nummer": "RE-1", "kleinunternehmer": False,
+             "positionen": [position()]}
+
+        def lage(vorlage):
+            info = {}
+            pdf.baue_pdf(r, firma, KUNDE, vorlage, info)
+            return info
+
+        for stil in (kern.VORLAGE_STANDARD, kern.VORLAGE_KLASSISCH):
+            for groesse in (kern.SCHRIFTGROESSEN[0], kern.SCHRIFTGROESSEN[-1]):
+                info = lage({**stil, "schriftgroesse": groesse})
+                bausteine = info["bausteine"]
+                self.assertTrue(all(b["x"] >= 0 and b["x"] + b.get("b", 0) <= 210.01
+                                    for b in bausteine if b["typ"] != "positionen"))
+        bausteine = lage(kern.VORLAGE_STANDARD)["bausteine"]
+        nr = next(i for i, b in enumerate(bausteine) if b["typ"] == "anschrift")
+        klein = lage({**kern.VORLAGE_STANDARD, "bausteine": bausteine})["inhalte"][nr]
+        bausteine[nr]["groesse"] = "20"
+        self.assertGreater(lage({**kern.VORLAGE_STANDARD, "bausteine": bausteine})["inhalte"][nr], klein * 1.8)
 
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))

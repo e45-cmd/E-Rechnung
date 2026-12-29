@@ -201,6 +201,14 @@ class Oberflaeche(unittest.TestCase):
         d.speichern()
         self.assertIs(self.sp.rechnung(d.r["id"])["lohnhinweis"], False)
 
+    def test_schriftgroesse_eines_bausteins(self):
+        d = vorlagen.VorlageDialog(self.app, self.sp.vorlagen()[0])
+        self.lauf(0.6)
+        i = next(n for n, b in enumerate(d.bausteine()) if b["typ"] == "anschrift")
+        d.eigenschaft(i, "groesse", "16")
+        self.lauf(0.6)
+        self.assertEqual(d.sammeln()["bausteine"][i]["groesse"], "16")
+
     def test_vorschau_folgt_den_eingaben(self):
         d = self.entwurf()
         d.p["text"].set("Neue Leistung")

@@ -13,7 +13,8 @@ Werbung.
   Festschreiben automatisch geprüft
 - **Angebote**, die sich in eine Rechnung umwandeln lassen
 - **Kunden- und Artikellisten** mit Suche
-- **Eigene Vorlagen** mit Logo, Texten und Fußzeile; Bausteine per Maus anordnen
+- **Eigene Vorlagen** mit Logo, Texten und Fußzeile; Bausteine per Maus anordnen, Schriftgröße
+  8 bis 14 und je Baustein abweichend
 - **Zahlungsziel** 7, 14, 30 Tage, eigenes Datum oder ohne Zahlungsziel („Zahlbar ohne Abzug.“);
   der Platzhalter `{faellig}` zeigt dann „–“
 - **Arbeitskosten (§ 35a EStG)**: Positionen oder Artikel als Lohn-, Fahrt- oder Maschinenkosten

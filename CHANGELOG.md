@@ -4,6 +4,7 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- **Textgröße** je Baustein in der Vorlage; die allgemeine Schriftgröße reicht jetzt von 8 bis 14
 - **Arbeitskosten** nach § 35a EStG je Position oder Artikel markieren; Hinweis mit Netto, USt
   und Brutto auf der Rechnung, Text je Vorlage änderbar
 - Rechnungen **ohne Zahlungsziel**: kein Fälligkeitsdatum, nie „überfällig“

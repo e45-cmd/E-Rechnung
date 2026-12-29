@@ -32,6 +32,8 @@ def vorschau_pdf(vorlage, firma, info=None):
 
 KEIN_LOGO = "kein eigenes (es gilt das Logo aus „Meine Firma“)"
 
+WIE_VORLAGE = "wie Vorlage"
+
 
 class VorlageDialog(Dialog):
     lagename = "VorlagenEditor"  # eigene Fenstermaße, seit die Vorschau dazugehört
@@ -87,7 +89,7 @@ class VorlageDialog(Dialog):
 
         zeile(layout, "Stil", wahl(layout, "stil", ["modern", "klassisch"]))
         zeile(layout, "Schriftart", wahl(layout, "schrift", list(pdf.SCHRIFTEN)))
-        zeile(layout, "Schriftgröße", wahl(layout, "schriftgroesse", ["9", "10", "11"]))
+        zeile(layout, "Schriftgröße", wahl(layout, "schriftgroesse", list(kern.SCHRIFTGROESSEN)))
         farbzeile = ttk.Frame(layout)
         self.farbfeld = tk.Label(farbzeile, width=4, bg=v["farbe"], relief="solid", borderwidth=1)
         self.farbfeld.pack(side="left", padx=(0, 8))
@@ -243,6 +245,16 @@ class VorlageDialog(Dialog):
             box.pack(side="left")
             box.bind("<<ComboboxSelected>>", lambda _: self.eigenschaft(i, schluessel, box.get()))
 
+        if typ not in ("logo", "positionen"):
+            zeile = ttk.Frame(self.eigenschaften)
+            zeile.pack(anchor="w", pady=2)
+            ttk.Label(zeile, text="Schriftgröße", width=12).pack(side="left")
+            groesse = ttk.Combobox(zeile, state="readonly", width=12,
+                                   values=[WIE_VORLAGE, *kern.BAUSTEIN_GROESSEN])
+            groesse.set(b.get("groesse") or WIE_VORLAGE)
+            groesse.pack(side="left")
+            groesse.bind("<<ComboboxSelected>>", lambda _: self.eigenschaft(
+                i, "groesse", "" if groesse.get() == WIE_VORLAGE else groesse.get()))
         if typ not in ("angaben", "positionen"):
             auswahl("Waagerecht", "ausrichtung", ["links", "mitte", "rechts"], "links")
         if typ not in ("logo", "positionen"):
