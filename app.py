@@ -16,7 +16,7 @@ from angebotsreiter import angebote_reiter
 from artikel import artikel_reiter
 import fensterlage
 from datumsfeld import Datumsfeld
-from dialoge import (Dialog, alle_geschlossen, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl,
+from dialoge import (Dialog, Rollbereich, alle_geschlossen, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl,
                      nach_auswahl, nicht_geoeffnet, offene_fenster, offenes_fenster, tabelle)
 from einstellungsreiter import einstellungen_reiter
 from info import info_reiter
@@ -84,10 +84,12 @@ class App(tk.Tk):
         buch.bind("<<NotebookTabChanged>>",
                   lambda _: hasattr(self, "protokoll_laden") and self.protokoll_laden())
         r, an, k, ar, vl, f, pr, pk = (ttk.Frame(buch, padding=12) for _ in range(8))
-        unter = self.einstellungsbuch = ttk.Notebook(buch, padding=(8, 8, 8, 0))
-        ei, so, i = (ttk.Frame(unter, padding=12) for _ in range(3))
-        for seite, titel in ((ei, "Nummern und Sicherung"), (so, "Speicherorte"), (i, "Info und Updates")):
-            unter.add(seite, text=titel)
+        rollen = self.einstellungen = Rollbereich(buch)
+        ei, so, i = (ttk.LabelFrame(rollen.innen, padding=10, text=titel) if titel else
+                     ttk.Frame(rollen.innen) for titel in ("", "Speicherorte", "Info und Updates"))
+        ei.pack(fill="x")
+        so.pack(fill="x", pady=(12, 0))
+        i.pack(fill="x", pady=(12, 0))
         buch.add(r, text="Rechnungen")
         buch.add(an, text="Angebote")
         buch.add(k, text="Kunden")
@@ -95,8 +97,8 @@ class App(tk.Tk):
         buch.add(vl, text="Vorlagen")
         buch.add(f, text="Meine Firma")
         buch.add(pr, text="Prüfen")
-        buch.add(unter, text="Einstellungen")
         buch.add(pk, text="Protokoll")
+        buch.add(rollen, text="Einstellungen")
         self.vtab = vorlagen_reiter(self, vl)
         self.atab = artikel_reiter(self, ar)
         pruef_reiter(self, pr)

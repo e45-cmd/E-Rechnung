@@ -1,4 +1,4 @@
-"""Einstellungen → „Nummern und Sicherung“."""
+"""Einstellungen: Nummernkreise und Sicherung."""
 import tkinter as tk
 from datetime import date
 from pathlib import Path

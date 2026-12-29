@@ -414,10 +414,13 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual((len(self.fragen), len(self.sp.kunden())), (1, 3))
 
     def test_nummernkreis_einstellen(self):
-        buch = self.app.einstellungsbuch
-        self.assertEqual([buch.tab(t, "text") for t in buch.tabs()],
-                         ["Nummern und Sicherung", "Speicherorte", "Info und Updates"])
-        rahmen = self.app.nametowidget(buch.tabs()[0]).winfo_children()[0]
+        buch = next(w for w in self.app.winfo_children() if w.winfo_class() == "TNotebook")
+        self.assertEqual([buch.tab(t, "text") for t in buch.tabs()][-2:], ["Protokoll", "Einstellungen"])
+        abschnitte = self.app.einstellungen.innen.winfo_children()
+        bloecke = [*abschnitte[0].winfo_children(), *abschnitte[1:]]
+        self.assertEqual([b.cget("text") for b in bloecke],
+                         ["Nummernkreise", "Sicherung", "Speicherorte", "Info und Updates"])
+        rahmen = bloecke[0]
         felder = [w for w in rahmen.winfo_children() if w.winfo_class() == "TEntry"]
         felder[0].delete(0, "end")
         felder[0].insert(0, "X-{NNN}")
@@ -425,6 +428,18 @@ class Oberflaeche(unittest.TestCase):
         felder[1].insert(0, "7")
         next(w for w in rahmen.winfo_children() if w.winfo_class() == "TButton").invoke()
         self.assertEqual(self.sp.naechste_nummer(2030), "X-007")
+
+    def test_einstellungen_rollen_wenn_das_fenster_klein_ist(self):
+        buch = next(w for w in self.app.winfo_children() if w.winfo_class() == "TNotebook")
+        buch.select(self.app.einstellungen)
+        self.app.geometry("860x300")
+        self.lauf(0.4)
+        rollen = self.app.einstellungen
+        self.assertTrue(rollen.rollbar())
+        self.assertTrue(rollen.leiste.winfo_ismapped())
+        rollen.innen.winfo_children()[-1].winfo_children()[0].event_generate("<MouseWheel>", delta=-120)
+        self.lauf()
+        self.assertGreater(rollen.flaeche.yview()[0], 0)
 
     def test_meldungen_haben_deutsche_knoepfe(self):
         import meldung

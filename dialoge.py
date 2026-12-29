@@ -84,6 +84,41 @@ def formular(eltern, felder, werte):
     return variablen
 
 
+class Rollbereich(ttk.Frame):
+    """Fläche, die senkrecht rollt, sobald ihr Inhalt nicht ins Fenster passt. Inhalt kommt in .innen."""
+
+    def __init__(self, eltern, rand=12):
+        super().__init__(eltern)
+        farbe = ttk.Style(self).lookup("TFrame", "background") or None
+        self.flaeche = tk.Canvas(self, highlightthickness=0, borderwidth=0, background=farbe,
+                                 width=1, height=1, yscrollincrement=20)
+        self.leiste = ttk.Scrollbar(self, orient="vertical", command=self.flaeche.yview)
+        self.flaeche.config(yscrollcommand=self.leiste.set)
+        self.flaeche.pack(side="left", fill="both", expand=True)
+        self.innen = ttk.Frame(self.flaeche, padding=rand)
+        fenster = self.flaeche.create_window(0, 0, window=self.innen, anchor="nw")
+        self.flaeche.bind("<Configure>", lambda e: (self.flaeche.itemconfigure(fenster, width=e.width),
+                                                    self.anpassen()))
+        self.innen.bind("<Configure>", lambda _: self.anpassen())
+        # am Fenster gebunden: Das Rad wirkt so über jedem Element im Bereich
+        self.winfo_toplevel().bind("<MouseWheel>", self.rad, add="+")
+
+    def rollbar(self):
+        return self.innen.winfo_reqheight() > self.flaeche.winfo_height()
+
+    def anpassen(self):
+        self.flaeche.config(scrollregion=(0, 0, 0, self.innen.winfo_reqheight()))
+        if self.rollbar():
+            self.leiste.pack(side="right", fill="y", before=self.flaeche)
+        else:
+            self.leiste.pack_forget()
+            self.flaeche.yview_moveto(0)
+
+    def rad(self, ereignis):
+        if str(ereignis.widget).startswith(f"{self}.") and self.rollbar():
+            self.flaeche.yview_scroll(-ereignis.delta // 40, "units")
+
+
 class Textfeld(tk.Text):
     """Mehrzeiliges Eingabefeld, das mit einer StringVar verbunden ist. Tab springt weiter."""
 

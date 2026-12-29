@@ -95,7 +95,7 @@ Großbuchstaben, die meisten auch eine eigene Ausrichtung. Zur Wahl stehen die S
 auf deinem Rechner mitbringt. Die Spalten der Tabelle bleiben fest ausgerichtet.
 
 **Nummernkreise.** Rechnungen, Stornos und Angebote zählen getrennt. Format und nächste laufende
-Nummer stellst du je Kreis unter **Einstellungen** → *Nummern und Sicherung* ein.
+Nummer stellst du je Kreis unter **Einstellungen** → *Nummernkreise* ein.
 
 **Prüfen.** Der Bericht listet auf, welche Regeln geprüft wurden, welche nicht angewendet wurden und
 was du selbst ansehen musst. „Bestanden“ heißt: Aufbau und Rechenregeln stimmen, nicht: die Rechnung
@@ -117,7 +117,7 @@ Datenbank und Rechnungen liegen unter `%APPDATA%\E-Rechnung`. Gibt es im Program
 zwischen *Kopieren* (der alte Stand bleibt liegen) und *Verschieben* (die Daten des Programms werden
 am alten Ort entfernt, andere Dateien nie).
 
-- **Sichere regelmäßig**: **Einstellungen** → *Nummern und Sicherung* → *Jetzt sichern*. *Wiederherstellen* entpackt
+- **Sichere regelmäßig**: **Einstellungen** → *Sicherung* → *Jetzt sichern*. *Wiederherstellen* entpackt
   in einen leeren Ordner und überschreibt nichts.
 - Die Datenbank ist **nicht verschlüsselt**.
 - Öffne dieselbe Datenbank nie auf zwei Rechnern gleichzeitig (Cloud-Ordner, Netzlaufwerk).

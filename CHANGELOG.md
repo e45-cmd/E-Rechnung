@@ -2,6 +2,12 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.4.1 – 29.12.2026
+
+- Alle **Einstellungen stehen untereinander** auf einer Seite, die bei Bedarf rollt, statt in
+  Unter-Reitern
+- Der Reiter „Einstellungen“ steht **ganz rechts**, hinter „Protokoll“
+
 ## 1.4.0 – 29.12.2026
 
 - Die Fenster für Rechnung, Angebot, Storno, Vorlage, Kunde und Artikel lassen sich **minimieren und
