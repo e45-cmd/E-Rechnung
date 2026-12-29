@@ -297,7 +297,8 @@ def festschreiben(speicher, rid):
     ordner = speicher.ordner_von(r)
     if (ordner / "sha256.txt").exists():
         raise Fehler(f"Im Rechnungsordner gibt es {r['nummer']} bereits:\n{ordner}\n"
-                     "Bitte unter „Einstellungen“ → „Speicherorte“ prüfen, ob Datenbank und Ordner zusammengehören.")
+                     "Bitte unter „Einstellungen“ → „Speicherorte“ prüfen, ob Datenbank und "
+                     "Ordner zusammengehören.")
     ordner.mkdir(exist_ok=True)
     summen = []
     for name, inhalt in dateien.items():
