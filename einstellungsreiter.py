@@ -11,21 +11,21 @@ from dialoge import knoepfe
 
 def einstellungen_reiter(app, eltern):
     """Baut den Reiter und liefert die Funktion, die ihn neu befüllt."""
-    nummern = ttk.LabelFrame(eltern, text="Rechnungs- und Stornonummern", padding=10)
+    nummern = ttk.LabelFrame(eltern, text="Nummernkreise", padding=10)
     nummern.pack(fill="x")
-    muster, start, storno = tk.StringVar(app), tk.StringVar(app), tk.StringVar(app)
+    muster, start, storno, angebot = (tk.StringVar(app) for _ in range(4))
     vorschau = ttk.Label(nummern, font=("Segoe UI", 10, "bold"))
     for zeile, (titel, variable, breite) in enumerate(
             (("Format", muster, 30), ("Nächste laufende Nummer mindestens", start, 8),
-             ("Format der Stornonummern", storno, 30))):
+             ("Format der Stornonummern", storno, 30), ("Format der Angebotsnummern", angebot, 30))):
         ttk.Label(nummern, text=titel).grid(row=zeile, column=0, sticky="w", pady=2, padx=(0, 10))
         ttk.Entry(nummern, textvariable=variable, width=breite).grid(row=zeile, column=1, sticky="w")
     ttk.Label(nummern, foreground="gray", wraplength=640, text=
               "{JJJJ} = Jahr, {JJ} = Jahr zweistellig, {NNNN} = laufende Nummer (so viele Stellen wie N). "
               "Steht das Jahr im Format, beginnt die Zählung jedes Jahr neu. Die Mindestnummer gilt "
               "für das laufende Jahr, zum Beispiel beim Umstieg von einem anderen Programm.").grid(
-        row=3, column=0, columnspan=2, sticky="w", pady=4)
-    vorschau.grid(row=4, column=0, columnspan=2, sticky="w")
+        row=4, column=0, columnspan=2, sticky="w", pady=4)
+    vorschau.grid(row=5, column=0, columnspan=2, sticky="w")
 
     def eingabe():
         wert = start.get().strip() or "1"
@@ -37,21 +37,24 @@ def einstellungen_reiter(app, eltern):
         try:
             jahr, format = date.today().year, storno.get().strip()
             text = (f"Nächste Rechnung: {app.speicher.naechste_nummer(jahr, eingabe())}    "
-                    f"nächstes Storno: {app.speicher.naechste_nummer(jahr, {'format': format}, storno=True)}")
+                    "Storno: " + app.speicher.naechste_nummer(jahr, {"format": format}, storno=True)
+                    + "    Angebot: " + app.speicher.naechste_angebotsnummer(jahr, angebot.get().strip()))
         except kern.Fehler as e:
             text = str(e)
         vorschau["text"] = text
 
     def nummern_speichern():
         kreis = eingabe()
-        app.speicher.nummernkreise_speichern(kreis, storno.get().strip())  # prüft die Formate
+        app.speicher.nummernkreise_speichern(kreis, storno.get().strip(),
+                                             angebot.get().strip())  # prüft die Formate
         zeigen()
         messagebox.showinfo("Gespeichert", vorschau["text"])
 
     muster.trace_add("write", zeigen)
     start.trace_add("write", zeigen)
     storno.trace_add("write", zeigen)
-    ttk.Button(nummern, text="Speichern", command=nummern_speichern).grid(row=4, column=2, padx=10)
+    angebot.trace_add("write", zeigen)
+    ttk.Button(nummern, text="Speichern", command=nummern_speichern).grid(row=5, column=2, padx=10)
 
     rahmen = ttk.LabelFrame(eltern, text="Sicherung", padding=10)
     rahmen.pack(fill="x", pady=(12, 0))
@@ -97,6 +100,7 @@ def einstellungen_reiter(app, eltern):
         kreis = app.speicher.einstellung("nummernkreis", {})
         muster.set(kreis.get("format", kern.NUMMERNFORMAT))
         storno.set(app.speicher.nummernformate()[1])
+        angebot.set(app.speicher.angebotsformat())
         start.set(str(kreis.get("start", 1) if kreis.get("jahr") == date.today().year
                       or "{JJ" not in muster.get() else 1))
         zeigen()

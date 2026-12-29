@@ -4,6 +4,8 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- **Angebote** haben einen einstellbaren Nummernkreis (Vorgabe `AN-{JJJJ}-{NNNN}`); eine Rechnung kann
+  sich auf ein Angebot beziehen (oben bei den Angaben, in der E-Rechnung und in der Liste)
 - **Testrechnungen**: mit Haken im Entwurf festschreiben; eigene Nummern (`TEST-…`), deutlich
   gekennzeichnet, nicht in den offenen Beträgen und als einzige Rechnungen endgültig löschbar
 - Beim Kunden lassen sich **PDF-Anlagen** hinterlegen (z. B. Freistellungsbescheinigung nach § 48b),

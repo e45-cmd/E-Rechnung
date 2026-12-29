@@ -16,12 +16,14 @@ from unittest import mock
 
 from pypdf import PdfReader
 
+import angebot
 import app
 import fensterlage
 import erechnung
 import kern
 import testdialog
 import kundendialog
+import rechnungsdialog
 import vorlagen
 
 
@@ -247,6 +249,22 @@ class Oberflaeche(unittest.TestCase):
         self.assertNotIn("disabled", dialog.knopf.state())
         dialog.loeschen()
         self.assertEqual(self.sp.rechnungen(), [])
+
+    def test_bezug_zum_angebot_waehlen(self):
+        self.sp.firma_speichern(vorlagen.MUSTERFIRMA)
+        kunden = self.sp.kunden()
+        a = kern.neues_angebot(kunden[0]["id"])
+        a["positionen"] = [position("A")]
+        aid = self.sp.angebot_speichern(a)
+        nummer = angebot.erstellen(self.sp, aid)
+        d = self.entwurf(["A"])
+        self.assertEqual(d.bezug.get(), rechnungsdialog.KEIN_BEZUG)
+        d.bezug.current(1)
+        d.bezug_gewaehlt()
+        self.assertEqual(d.r["angebot"]["nummer"], nummer)
+        d.kunde.setzen(kunden[1]["id"])
+        d.kunde_gewaehlt()
+        self.assertNotIn("angebot", d.r)
 
     def test_vorschau_folgt_den_eingaben(self):
         d = self.entwurf()

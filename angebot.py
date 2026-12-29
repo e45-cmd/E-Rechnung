@@ -82,7 +82,10 @@ def aktionen(angebot):
 def status(angebot, rechnungen, heute=None):
     if not angebot["nummer"]:
         return "Entwurf"
-    for r in rechnungen:
-        if (r.get("angebot") or {}).get("nummer") == angebot["nummer"] and not r.get("test"):
-            return f"Rechnung {r['nummer']}" if r["nummer"] else "Rechnung im Entwurf"
+    stornierte = kern.stornierte_nummern(rechnungen)
+    dazu = [r for r in reversed(rechnungen) if (r.get("angebot") or {}).get("nummer") == angebot["nummer"]
+            and not r.get("test") and r["nummer"] not in stornierte]
+    if dazu:
+        nummern = [r["nummer"] for r in dazu if r["nummer"]]
+        return "Rechnung " + ", ".join(nummern) if nummern else "Rechnung im Entwurf"
     return "abgelaufen" if kern.datum(angebot["faellig"]) < (heute or date.today()) else "offen"

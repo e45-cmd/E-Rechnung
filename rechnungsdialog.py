@@ -20,6 +20,7 @@ def artikel_beschriftung(a):
 
 
 OHNE_ZIEL = "Ohne Zahlungsziel"
+KEIN_BEZUG = "kein Bezug"
 
 
 class RechnungDialog(Dialog):
@@ -88,6 +89,13 @@ class RechnungDialog(Dialog):
         self.betreff = tk.StringVar(self, value=rechnung.get("betreff", ""))
         betreff = ttk.Entry(kopf, textvariable=self.betreff, width=66)
         betreff.grid(row=4, column=1, columnspan=5, sticky="w", pady=2)
+        self.bezug_titel = ttk.Label(kopf, text="Zu Angebot")
+        self.bezug = ttk.Combobox(kopf, state="readonly", width=44)
+        self.bezug.bind("<<ComboboxSelected>>", self.bezug_gewaehlt)
+        if not (self.angebot or storno):
+            self.bezug_titel.grid(row=5, column=0, sticky="w")
+            self.bezug.grid(row=5, column=1, columnspan=5, sticky="w", pady=2)
+            self.bezug_zeigen()
         if storno:
             self.kunde.sperren()
             betreff.state(["disabled"])
@@ -191,8 +199,8 @@ class RechnungDialog(Dialog):
     def stand(self):
         offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))
         return (self.kunde.text.get(), self.vorlage.get(), [v.get() for v in self.v.values()],
-                self.texte(), self.lohn.get(), self.test.get(), self.r.get("ohne_anlagen",
-                    []), [dict(p) for p in self.r["positionen"]], offen)
+                self.texte(), self.lohn.get(), self.test.get(), self.r.get("angebot"),
+                self.r.get("ohne_anlagen", []), [dict(p) for p in self.r["positionen"]], offen)
 
     def ins_bild_ruecken(self):
         """Beim ersten Öffnen nicht über den rechten oder unteren Bildschirmrand ragen."""
@@ -220,7 +228,30 @@ class RechnungDialog(Dialog):
             return self.r["kleinunternehmer"]
         return self.app.speicher.absender_und_vorlage(self.r)[0].get("kleinunternehmer", False)
 
+    def bezug_zeigen(self):
+        """Zur Wahl stehen die erstellten Angebote dieses Kunden."""
+        self.bezuege = {KEIN_BEZUG: None}
+        for a in self.app.speicher.angebote():
+            if a["nummer"] and a["kunde_id"] == self.kunde.wert_id:
+                self.bezuege[f"{a['nummer']} vom {a['datum']}"] = {"nummer": a["nummer"], "datum": a["datum"]}
+        bisher = self.r.get("angebot")
+        self.bezug["values"] = list(self.bezuege)
+        self.bezug.set(f"{bisher['nummer']} vom {bisher['datum']}" if bisher else KEIN_BEZUG)
+
+    def bezug_gewaehlt(self, _=None):
+        wahl = self.bezuege.get(self.bezug.get())
+        if wahl:
+            self.r["angebot"] = wahl
+        else:
+            self.r.pop("angebot", None)
+        self.vorschau.aktualisieren()
+
     def kunde_gewaehlt(self):
+        if not (self.angebot or self.r.get("storno_zu")):
+            self.bezug_zeigen()
+            if self.bezug.get() not in self.bezuege:  # gehört zu einem anderen Kunden
+                self.bezug.set(KEIN_BEZUG)
+                self.r.pop("angebot", None)
         self.anlagen_zeigen()
         self.vorschau.aktualisieren()
 

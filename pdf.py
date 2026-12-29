@@ -200,6 +200,9 @@ def _ergaenzen(pdf, text, rechnung, firma, kunde, gr):
     storno = rechnung.get("storno_zu")
     if storno and fehlt(storno["nummer"], storno["datum"]):
         zeilen.append(f"Stornierte Rechnung: {storno['nummer']} vom {storno['datum']}")
+    bezug = rechnung.get("angebot")
+    if bezug and fehlt(bezug["nummer"], bezug["datum"]):
+        zeilen.append(f"Angebot: {bezug['nummer']} vom {bezug['datum']}")
     zeilen = [z for z in zeilen if z]
     if zeilen:
         pdf.ln(4)
@@ -256,7 +259,8 @@ def standard_bausteine(rechnung, firma, kunde, v):
         baustein("anschrift", rand, adresse + 3, 85)
         ab = max(adresse + 3 + 4 * (h + 0.5), y) + 6
         baustein("angaben", rechts_x, ab, 80, ausrichtung="rechts")
-        anzahl = (1 + bool(rechnung.get("storno_zu")) + bool(kunde.get("referenz")) + bool(kunde.get("ustid"))
+        bezug = bool(rechnung.get("storno_zu") or rechnung.get("angebot"))
+        anzahl = (1 + bezug + bool(kunde.get("referenz")) + bool(kunde.get("ustid"))
                   + any(t.strip() for t in v["fusszeile"]))  # dann steht die Steuerangabe hier
         ab += h + 3.8 * anzahl + 2
         baustein("titel", rand, ab, 210 - 2 * rand, ausrichtung="mitte")
@@ -300,8 +304,8 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
     vorlagengroesse = float(v["schriftgroesse"])
     klassisch = v.get("stil") == "klassisch"
     # Nur bei neuen Größen rücken Bausteine nach unten; bisherige Vorlagen bleiben, wie sie sind
-    # Beim Storno kommt der Bezug dazu und braucht eventuell Platz
-    ausweichen = (vorlagengroesse > 11 or bool(rechnung.get("storno_zu"))
+    # Kommt ein Bezug (Storno, Angebot) dazu, braucht er eventuell Platz
+    ausweichen = (vorlagengroesse > 11 or bool(rechnung.get("storno_zu") or rechnung.get("angebot"))
                   or any(b.get("groesse") for b in bausteine))
     land = kunde.get("land") or "DE"
     ausland = "" if land == "DE" else f"\n{LAENDER.get(land, land)}"
@@ -357,6 +361,8 @@ def _bausteine(pdf, text, rechnung, firma, kunde, v, titel, betreff, ersetze, ba
             if rechnung.get("storno_zu"):
                 original = rechnung["storno_zu"]
                 angaben.insert(0, f"Storno zu {original['nummer']} vom {original['datum']}")
+            elif bezug := rechnung.get("angebot"):
+                angaben.insert(0, f"Angebot {bezug['nummer']} vom {bezug['datum']}")
             if kunde.get("referenz"):
                 angaben.append(f"Ihre Referenz: {kunde['referenz']}")
             if kunde.get("ustid"):
@@ -432,6 +438,9 @@ def _angaben(rechnung, firma, kunde):
     if storno:
         angaben += [("Storno zu", rechnung["storno_zu"]["nummer"]),
                     ("Rechnung vom", rechnung["storno_zu"]["datum"])]
+    elif rechnung.get("angebot"):
+        angaben += [("Angebot", rechnung["angebot"]["nummer"]),
+                    ("Angebot vom", rechnung["angebot"]["datum"])]
     if angebot:
         angaben.append(("Gültig bis", rechnung["faellig"]))
     else:

@@ -1,4 +1,5 @@
 """Datenhaltung, Eingabeprüfung und Berechnung."""
+import itertools
 import json
 import os
 import re
@@ -109,6 +110,7 @@ LAENDER = {
 }
 NUMMERNFORMAT = "RE-{JJJJ}-{NNNN}"
 STORNOFORMAT = "ST-{JJJJ}-{NNNN}"
+ANGEBOTSFORMAT = "AN-{JJJJ}-{NNNN}"
 TESTFORMAT = "TEST-{JJJJ}-{NNNN}"  # fest: Testrechnungen zählen getrennt und sind löschbar
 TESTHINWEIS = "TESTRECHNUNG – keine gültige Rechnung, bitte nicht bezahlen."
 KU_HINWEIS = "Steuerbefreiung nach § 19 UStG (Kleinunternehmer)"
@@ -540,12 +542,15 @@ class Speicher:
 
     def einstellung_speichern(self, name, wert):
         with self.db:
-            if name in ("nummernkreis", "stornokreis") and wert != self.einstellung(name):
-                storno = name == "stornokreis"
-                self.protokollieren("Nummernkreis geändert", "Einstellung",
-                                    "Stornonummern" if storno else "Rechnungsnummern",
+            kreise = {"nummernkreis": "Rechnungsnummern", "stornokreis": "Stornonummern",
+                      "angebotskreis": "Angebotsnummern"}
+            vorher = self.einstellung(name)
+            if name == "angebotskreis":
+                vorher = vorher or {"format": ANGEBOTSFORMAT}  # Vorgabe speichern ist keine Änderung
+            if name in kreise and wert != vorher:
+                self.protokollieren("Nummernkreis geändert", "Einstellung", kreise[name],
                                     f"Format {wert.get('format')}"
-                                    + ("" if storno else f", mindestens {wert.get('start')}"))
+                                    + (f", mindestens {wert.get('start')}" if "start" in wert else ""))
             self.db.execute("INSERT OR REPLACE INTO einstellungen VALUES(?,?)", (name, json.dumps(wert)))
 
     def firma(self):
@@ -789,11 +794,12 @@ class Speicher:
                 self.protokollieren("Entwurf gelöscht", "Angebot", f"Entwurf {aid}")
             self.db.execute("DELETE FROM angebote WHERE id=? AND nummer IS NULL", (aid,))
 
-    def naechste_angebotsnummer(self, jahr):
-        davor = f"AN-{jahr}-"
-        hoechste = max((int(n[len(davor):]) for (n,) in self.db.execute(
-            "SELECT nummer FROM angebote WHERE nummer LIKE ?", (davor + "%",))), default=0)
-        return f"{davor}{hoechste + 1:04d}"
+    def angebotsformat(self):
+        return self.einstellung("angebotskreis", {}).get("format", ANGEBOTSFORMAT)
+
+    def naechste_angebotsnummer(self, jahr, format=None):
+        return _folgenummer((n for (n,) in self.db.execute(
+            "SELECT nummer FROM angebote WHERE nummer IS NOT NULL")), format or self.angebotsformat(), jahr)
 
     def nummernformate(self):
         """(Format der Rechnungsnummern, Format der Stornonummern)"""
@@ -841,31 +847,29 @@ class Speicher:
         for pfad in ordner:
             _belegordner_loeschen(pfad)
 
-    def nummernkreise_speichern(self, kreis, stornoformat):
-        for format in (kreis["format"], stornoformat):
+    def nummernkreise_speichern(self, kreis, stornoformat, angebotsformat=None):
+        angebotsformat = angebotsformat or self.angebotsformat()
+        formate = (kreis["format"], stornoformat, angebotsformat)
+        for format in formate:
             if formate_ueberschneiden(format, TESTFORMAT):
                 raise Fehler(f"Das Format {format} könnte Nummern erzeugen, die für Testrechnungen "
                              "reserviert sind (TEST-…).")
-        if formate_ueberschneiden(kreis["format"], stornoformat):
-            raise Fehler("Rechnungs- und Stornonummern könnten gleich werden. Bitte die beiden Formate "
-                         "unterscheidbar wählen, zum Beispiel durch ein anderes Kürzel.")
+        if any(formate_ueberschneiden(a, b) for a, b in itertools.combinations(formate, 2)):
+            raise Fehler("Rechnungs-, Storno- und Angebotsnummern könnten gleich werden. Bitte die "
+                         "Formate unterscheidbar wählen, zum Beispiel durch ein anderes Kürzel.")
         self.einstellung_speichern("nummernkreis", kreis)
         self.einstellung_speichern("stornokreis", {"format": stornoformat})
+        self.einstellung_speichern("angebotskreis", {"format": angebotsformat})
 
     def naechste_nummer(self, jahr, kreis=None, storno=False):
         """Höchste vergebene Nummer im Format plus eins, mindestens die eingestellte Startnummer."""
         kreis = kreis or self.einstellung("stornokreis" if storno else "nummernkreis", {})
         format = kreis.get("format", STORNOFORMAT if storno else NUMMERNFORMAT)
-        davor, stellen, danach = (t.replace("{JJJJ}", f"{jahr:04d}").replace("{JJ}", f"{jahr % 100:02d}")
-                                  if isinstance(t, str) else t for t in nummernmuster(format))
-        muster = re.compile(re.escape(davor) + r"(\d+)" + re.escape(danach))
-        hoechste = max((int(m[1]) for (n,) in self.db.execute(
-            "SELECT nummer FROM rechnungen WHERE nummer IS NOT NULL")
-            if (m := muster.fullmatch(n))), default=0)
         # Die Startnummer gilt nur in ihrem Jahr; ohne Jahr im Format immer
         gilt = "{JJ" not in format or kreis.get("jahr") == jahr
-        start = kreis.get("start", 1) if gilt else 1
-        return f"{davor}{max(hoechste + 1, start):0{stellen}d}{danach}"
+        return _folgenummer((n for (n,) in self.db.execute(
+            "SELECT nummer FROM rechnungen WHERE nummer IS NOT NULL")), format, jahr,
+            kreis.get("start", 1) if gilt else 1)
 
 
 FANG = 2  # Millimeter, ab denen ein Baustein an einer Kante einrastet
@@ -993,6 +997,15 @@ def formate_ueberschneiden(erstes, zweites):
         if i < len(a) and j < len(b) and passt(a[i], b[j]):
             offen.append((i if a[i] == "*" else i + 1, j if b[j] == "*" else j + 1))
     return False
+
+
+def _folgenummer(vergeben, format, jahr, start=1):
+    """Höchste vergebene Nummer in diesem Format plus eins, mindestens start."""
+    davor, stellen, danach = (t.replace("{JJJJ}", f"{jahr:04d}").replace("{JJ}", f"{jahr % 100:02d}")
+                              if isinstance(t, str) else t for t in nummernmuster(format))
+    muster = re.compile(re.escape(davor) + r"(\d+)" + re.escape(danach))
+    hoechste = max((int(m[1]) for n in vergeben if (m := muster.fullmatch(n))), default=0)
+    return f"{davor}{max(hoechste + 1, start):0{stellen}d}{danach}"
 
 
 def neue_rechnung(kunde_id=None):

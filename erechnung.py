@@ -104,6 +104,8 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
             inhalt = platzhalter(inhalt, rechnung, kunde, euro(s["brutto"]))
         if inhalt:
             _e(_e(doc, "ram:IncludedNote"), "ram:Content", inhalt)
+    if bezug := rechnung.get("angebot"):
+        _e(_e(doc, "ram:IncludedNote"), "ram:Content", f"Angebot {bezug['nummer']} vom {bezug['datum']}")
     if rechnung.get("test"):
         _e(_e(doc, "ram:IncludedNote"), "ram:Content", TESTHINWEIS)
     if hinweis := lohnhinweis(rechnung, vorlage):
@@ -135,6 +137,8 @@ def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD, anlagen=()):
        kunde.get("referenz", "").strip() or kunde["email"].strip())
     _partei(ag, "ram:SellerTradeParty", firma, True)
     _partei(ag, "ram:BuyerTradeParty", kunde, False)
+    if bezug := rechnung.get("angebot"):  # BT-14; vor den Anlagen (Reihenfolge im Schema)
+        _e(_e(ag, "ram:SellerOrderReferencedDocument"), "ram:IssuerAssignedID", bezug["nummer"])
     for nr, (name, anlage, inhalt) in enumerate(anlagen, 1):  # BG-24
         dok = _e(ag, "ram:AdditionalReferencedDocument")
         _e(dok, "ram:IssuerAssignedID", f"Anlage {nr}")

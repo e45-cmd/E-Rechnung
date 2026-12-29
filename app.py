@@ -108,8 +108,8 @@ class App(tk.Tk):
         oben.pack(anchor="w")
         # erscheint nur, wenn eine Sicherung fällig ist; bewusst ohne Meldungsfenster
         self.sicherungshinweis = ttk.Label(r, foreground="#a04000")
-        self.rtab = tabelle(r, [("Nummer", 120, "w"), ("Datum", 90, "w"), ("Kunde", 340, "w"),
-                                ("Betrag", 110, "e"), ("Status", 200, "w")])
+        self.rtab = tabelle(r, [("Nummer", 120, "w"), ("Datum", 90, "w"), ("Kunde", 230, "w"),
+                                ("Betrag", 110, "e"), ("Status", 200, "w"), ("Angebot", 110, "w")])
         self.rtab.tag_configure("überfällig", foreground="#b00020")
         rmenue = kontextmenue(
             self.rtab, ("Öffnen", self.oeffnen), ("Duplizieren", self.duplizieren),
@@ -220,7 +220,8 @@ class App(tk.Tk):
                 offen += brutto
                 ueberfaellig += brutto if status == "überfällig" else 0
             self.rtab.insert("", "end", iid=str(r["id"]), tags=(status,), values=(
-                r["nummer"] or "–", r["datum"], kunde.get("name", "?"), kern.euro(brutto), status))
+                r["nummer"] or "–", r["datum"], kunde.get("name", "?"), kern.euro(brutto), status,
+                (r.get("angebot") or {}).get("nummer", "")))
         self.offen["text"] = f"Offen: {kern.euro(offen)}" if offen else ""
         if ueberfaellig:
             self.offen["text"] += f", davon überfällig: {kern.euro(ueberfaellig)}"

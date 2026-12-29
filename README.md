@@ -20,6 +20,7 @@ Werbung.
 - **Anlagen je Kunde** (PDF), z. B. eine Freistellungsbescheinigung: in jede Rechnung eingebettet,
   mit Warnung, wenn sie abgelaufen ist oder fehlt
 - **Speicherorte** für Datenbank, Rechnungen, Angebote und Stornos getrennt wählbar
+- **Angebote** mit eigenem Nummernkreis, in eine Rechnung umwandelbar; die Rechnung nennt das Angebot
 - **Stornorechnungen** mit eigenem Nummernkreis und Bezug auf die Originalrechnung
 - **Zahlungsziel** 7, 14, 30 Tage, eigenes Datum oder ohne Zahlungsziel („Zahlbar ohne Abzug.“);
   der Platzhalter `{faellig}` zeigt dann „–“

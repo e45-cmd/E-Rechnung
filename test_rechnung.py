@@ -416,6 +416,38 @@ class Test(unittest.TestCase):
         with self.assertRaises(kern.Fehler):
             self.sp.nummernkreise_speichern({"format": "TEST-{JJJJ}-{NNNN}", "start": 1}, kern.STORNOFORMAT)
 
+    def test_angebotsnummernkreis_und_bezug_der_rechnung(self):
+        jahr = date.today().year
+        sp = self.sp
+        sp.firma_speichern(FIRMA)
+        kid = sp.kunde_speichern(dict(KUNDE))
+
+        def angebot_neu():
+            aid = sp.angebot_speichern({**kern.neues_angebot(kid), "positionen": [position()]})
+            angebot.erstellen(sp, aid)
+            return sp.angebot(aid)
+
+        self.assertEqual(angebot_neu()["nummer"], f"AN-{jahr}-0001")
+        kreis = {"format": kern.NUMMERNFORMAT, "start": 1, "jahr": jahr}
+        for falsch in ("RE-{JJJJ}-{NNNN}", kern.STORNOFORMAT, "TEST-{JJJJ}-{NNNN}"):
+            with self.assertRaises(kern.Fehler):
+                sp.nummernkreise_speichern(kreis, kern.STORNOFORMAT, falsch)
+        sp.nummernkreise_speichern(kreis, kern.STORNOFORMAT, "KV{JJ}-{NNN}")
+        a = angebot_neu()
+        self.assertEqual(a["nummer"], f"KV{jahr % 100}-001")
+
+        r = angebot.rechnung_aus(a)
+        rid = sp.rechnung_speichern(r)
+        nr, _ = erechnung.festschreiben(sp, rid)  # prüft beide Formate
+        xml = (sp.archiv / nr / f"{nr}_XRechnung.xml").read_text("utf-8")
+        self.assertRegex(xml, f"SellerOrderReferencedDocument>\\s*<ram:IssuerAssignedID>{a['nummer']}<")
+        seite = PdfReader(sp.archiv / nr / f"{nr}_ZUGFeRD.pdf").pages[0]
+        self.assertIn(f"Angebot {a['nummer']}", " ".join(seite.extract_text().split()))
+        self.assertEqual(angebot.status(a, sp.rechnungen()), f"Rechnung {nr}")
+        sid = sp.rechnung_speichern(kern.storno_entwurf(sp.rechnung(rid)))
+        erechnung.festschreiben(sp, sid)
+        self.assertEqual(angebot.status(a, sp.rechnungen()), "offen")  # storniert zählt nicht
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))
