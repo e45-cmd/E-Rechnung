@@ -1,11 +1,12 @@
-"""Reiter „Speicherorte“ und Auswahl, falls ein Ort beim Start fehlt."""
+"""Einstellungen → „Speicherorte“ und Auswahl, falls ein Ort beim Start fehlt."""
 import sys
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 import kern
 from dialoge import knoepfe
+import meldung as messagebox
 
 
 def beim_start_oeffnen(app):
@@ -96,17 +97,33 @@ def speicherort_reiter(app, eltern):
         neu = [f.get() for f in felder]
         if neu == jetzige():
             return
-        ordner = Path(neu[0])
+        ordner, verschieben = Path(neu[0]), False
         if ordner != alt.ordner.resolve() and (ordner / "daten.db").is_file():
-            frage = ("In diesem Ordner liegt bereits eine Datenbank. Sie wird geöffnet; "
-                     "Ihre jetzigen Daten werden nicht dorthin kopiert.")
+            if not messagebox.askokcancel("Speicherorte ändern",
+                                          "In diesem Ordner liegt bereits eine Datenbank. Sie wird "
+                                          "geöffnet; Ihre jetzigen Daten bleiben, wo sie sind."):
+                return
         else:
-            frage = "Die Daten werden an den neuen Ort kopiert. Am alten Ort bleiben sie liegen."
-        if not messagebox.askokcancel("Speicherorte ändern", frage):
-            return
-        app.speicher_wechseln(kern.umziehen(alt, neu[0], neu[1], angebote=neu[2], stornos=neu[3]))
+            wahl = messagebox.frage(
+                "Speicherorte ändern",
+                "Was soll mit den Daten am bisherigen Ort geschehen?\n\n"
+                "Kopieren: Die Daten kommen an den neuen Ort und bleiben zusätzlich am alten.\n"
+                "Verschieben: Am alten Ort werden sie entfernt, sobald alles am neuen Ort liegt.\n\n"
+                "Andere Dateien in den Ordnern werden nie gelöscht.",
+                ("Kopieren", "Verschieben", "Abbrechen"))
+            if wahl == "Abbrechen":
+                return
+            verschieben = wahl == "Verschieben"
+        jetzt = kern.umziehen(alt, neu[0], neu[1], angebote=neu[2], stornos=neu[3],
+                              verschieben=verschieben)
+        app.speicher_wechseln(jetzt)
         aktuell()
-        messagebox.showinfo("Speicherorte", "Die Speicherorte wurden geändert.")
+        if jetzt.reste:
+            liste = "\n".join(str(r) for r in jetzt.reste[:8])
+            messagebox.showwarning("Speicherorte", "Die Daten liegen am neuen Ort. Diese alten Dateien "
+                                   f"ließen sich nicht entfernen (noch geöffnet?):\n{liste}")
+        else:
+            messagebox.showinfo("Speicherorte", "Die Speicherorte wurden geändert.")
 
     for zeile, (titel, wert, befehl) in enumerate((
             ("Datenbank (Kunden, Firma, Vorlagen)", db, db_waehlen),

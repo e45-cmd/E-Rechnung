@@ -606,6 +606,55 @@ class Test(unittest.TestCase):
             (programm / "daten").mkdir()  # ein vorhandener Stand hat Vorrang
             self.assertEqual(kern.datenordner(), programm / "daten")
 
+    def test_speicherorte_verschieben_loescht_nur_eigene_dateien(self):
+        rid, nr, alt = self.lauf([position()])
+        kid = self.sp.rechnung(rid)["kunde_id"]
+        aid = self.sp.angebot_speichern({**kern.neues_angebot(kid), "positionen": [position()]})
+        angebotsnummer = angebot.erstellen(self.sp, aid)
+        fremd = self.sp.archiv / "urlaub.txt"
+        fremd.write_text("gehört nicht zum Programm")
+        alte_db, altes_archiv = self.sp.ordner / "daten.db", self.sp.archiv
+        ziel = self.ordner / "verschoben"
+        neu = kern.umziehen(self.sp, ziel, ziel / "archiv", self.ordner / "einstellungen.json",
+                            verschieben=True)
+        self.sp = neu  # wird in tearDown geschlossen
+        self.assertEqual(neu.reste, [])
+        self.assertFalse(alte_db.exists())
+        self.assertFalse(alt.exists())
+        self.assertFalse((altes_archiv / "Angebote").exists())
+        self.assertTrue(fremd.is_file())
+        self.assertTrue((ziel / "archiv" / nr / f"{nr}_ZUGFeRD.pdf").is_file())
+        self.assertTrue(angebot.datei(neu, angebotsnummer).is_file())
+        self.assertEqual(neu.rechnung(rid)["nummer"], nr)
+
+    def test_startnummer_fuer_storno_und_angebot(self):
+        jahr = date.today().year
+        kreis = lambda format, start: {"format": format, "start": start, "jahr": jahr}
+        self.sp.nummernkreise_speichern(kreis(kern.NUMMERNFORMAT, 5), kreis(kern.STORNOFORMAT, 40),
+                                        kreis(kern.ANGEBOTSFORMAT, 700))
+        self.assertEqual(self.sp.naechste_nummer(jahr), f"RE-{jahr}-0005")
+        self.assertEqual(self.sp.naechste_nummer(jahr, storno=True), f"ST-{jahr}-0040")
+        self.assertEqual(self.sp.naechste_angebotsnummer(jahr), f"AN-{jahr}-0700")
+        self.assertEqual(self.sp.naechste_angebotsnummer(jahr + 1), f"AN-{jahr + 1}-0001")
+
+    def test_pruefbericht_nennt_geprueftes_und_ungeprueftes(self):
+        _, nr, ordner = self.lauf([position()])
+        pdf = pruefung.pruefe_datei(ordner / f"{nr}_ZUGFeRD.pdf")
+        self.assertEqual([(z, t.split(" (")[0]) for z, t, _ in pdf["schritte"]], [
+            ("ok", "Datei und Format"), ("ok", "Aufbau"), ("ok", "Regeln der europäischen Norm EN 16931"),
+            ("offen", "Deutsche XRechnung-Regeln"), ("ok", "Einbettung im PDF")])
+        text = pruefung.bericht(ordner / f"{nr}_ZUGFeRD.pdf", pdf)
+        for erwartet in ("BESTANDEN", "✔ Aufbau", "Nicht geprüft", "Sichtbare Seite", "Echtheit"):
+            self.assertIn(erwartet, text)
+        xml = pruefung.pruefe_datei(ordner / f"{nr}_XRechnung.xml")
+        self.assertIn("ok", [z for z, t, _ in xml["schritte"] if t.startswith("Deutsche")])
+        self.assertNotIn("Sichtbare Seite", pruefung.bericht("x.xml", xml))
+        kaputt = self.ordner / "kaputt.xml"
+        kaputt.write_bytes((ordner / f"{nr}_XRechnung.xml").read_bytes().replace(
+            b"ram:GrandTotalAmount", b"ram:Unbekannt"))
+        zustaende = [z for z, _, _ in pruefung.pruefe_datei(kaputt)["schritte"]]
+        self.assertEqual(zustaende, ["ok", "fehler", "offen"])  # Regeln dann nicht ausgeführt
+
     def test_speicherorte_wechseln(self):
         _, nr, _ = self.lauf([position()])
         basis = Path(tempfile.mkdtemp()).resolve()

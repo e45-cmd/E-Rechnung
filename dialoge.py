@@ -1,8 +1,9 @@
 """Gemeinsame Bausteine der Oberfläche."""
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 import fensterlage
+import meldung as messagebox
 
 
 def tabelle(eltern, spalten, hoehe=12):

@@ -4,12 +4,13 @@ import json
 import os
 import tempfile
 import tkinter as tk
-from tkinter import colorchooser, filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, ttk
 
 import kern
 import pdf
 from baukasten import Baukasten
 from dialoge import Dialog, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl, tabelle
+import meldung as messagebox
 
 MUSTERFIRMA = {"name": "Ihre Firma GmbH", "strasse": "Musterstraße 1", "plz": "12345",
                "ort": "Musterstadt", "ustid": "DE123456789", "steuernr": "", "kontakt": "Max Muster",

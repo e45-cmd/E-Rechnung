@@ -1,11 +1,12 @@
 """Reiter „Angebote“."""
 import os
 import shutil
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 import angebot
 import kern
 from dialoge import doppelklick, knoepfe, kontextmenue, nach_auswahl, tabelle
+import meldung as messagebox
 
 
 def angebote_reiter(app, eltern, dialog):

@@ -41,8 +41,8 @@ class Oberflaeche(unittest.TestCase):
                 ("app.beim_start_oeffnen", lambda _: self.sp),  # nie die echten Daten anfassen
                 ("fensterlage.DATEI", self.ordner / "fenster.json"),
                 # Meldungsfenster würden den Testlauf anhalten
-                ("tkinter.messagebox.showinfo", lambda *a, **k: None),
-                ("tkinter.messagebox.askyesno", lambda *a, **k: self.fragen.append(a) or False),
+                ("meldung.showinfo", lambda *a, **k: None),
+                ("meldung.askyesno", lambda *a, **k: self.fragen.append(a) or False),
                 ("app.App.report_callback_exception", lambda _, *f: self.fehler.append(f[1]))):
             flicken = mock.patch(ziel, ersatz)
             flicken.start()
@@ -345,10 +345,10 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual((len(self.fragen), len(self.sp.kunden())), (1, 3))
 
     def test_nummernkreis_einstellen(self):
-        reiter = next(w for w in self.app.winfo_children()[0].winfo_children()
-                      if any(k.winfo_class() == "TLabelframe" and k.cget("text") == "Sicherung"
-                             for k in w.winfo_children()))
-        rahmen = reiter.winfo_children()[0]
+        buch = self.app.einstellungsbuch
+        self.assertEqual([buch.tab(t, "text") for t in buch.tabs()],
+                         ["Nummern und Sicherung", "Speicherorte", "Info und Updates"])
+        rahmen = self.app.nametowidget(buch.tabs()[0]).winfo_children()[0]
         felder = [w for w in rahmen.winfo_children() if w.winfo_class() == "TEntry"]
         felder[0].delete(0, "end")
         felder[0].insert(0, "X-{NNN}")
@@ -356,6 +356,19 @@ class Oberflaeche(unittest.TestCase):
         felder[1].insert(0, "7")
         next(w for w in rahmen.winfo_children() if w.winfo_class() == "TButton").invoke()
         self.assertEqual(self.sp.naechste_nummer(2030), "X-007")
+
+    def test_meldungen_haben_deutsche_knoepfe(self):
+        import meldung
+        gesehen = {}
+
+        def klick(name):
+            fenster = next(w for w in self.app.winfo_children() if isinstance(w, meldung.Meldung))
+            gesehen["knoepfe"] = sorted(fenster.knoepfe)
+            fenster.knoepfe[name].invoke()
+
+        self.app.after(300, klick, "Nein")
+        self.assertEqual(meldung.frage("T", "Frage?", ("Ja", "Nein")), "Nein")
+        self.assertEqual(gesehen["knoepfe"], ["Ja", "Nein"])
 
     def test_sicherungshinweis_erscheint_und_verschwindet(self):
         self.assertFalse(self.app.sicherungshinweis.winfo_manager())
@@ -386,7 +399,7 @@ class Oberflaeche(unittest.TestCase):
         self.sp.firma_speichern({"name": "Probe GmbH", "strasse": "Weg 1", "plz": "1", "ort": "Ort",
                                  "ustid": "DE123456789", "kontakt": "K", "email": "a@b.example",
                                  "telefon": "1", "iban": "DE89370400440532013000"})
-        ja = mock.patch("tkinter.messagebox.askyesno", lambda *a, **k: True)
+        ja = mock.patch("meldung.askyesno", lambda *a, **k: True)
         ja.start()
         self.addCleanup(ja.stop)
         a = kern.neues_angebot(self.sp.kunden()[0]["id"])
@@ -482,8 +495,8 @@ class Oberflaeche(unittest.TestCase):
             with mock.patch.object(update, "installiere", installiere), \
                     mock.patch.object(update, "neustart", starts.append), \
                     mock.patch.object(self.app, "destroy", lambda: enden.append(True)), \
-                    mock.patch("tkinter.messagebox.showinfo", lambda *a, **k: meldungen.append("fertig")), \
-                    mock.patch("tkinter.messagebox.showwarning", lambda t, m, **k: meldungen.append(m)):
+                    mock.patch("meldung.showinfo", lambda *a, **k: meldungen.append("fertig")), \
+                    mock.patch("meldung.showwarning", lambda t, m, **k: meldungen.append(m)):
                 info.aktualisieren(self.app, neu)
                 self.lauf(1.0)
             if fehler:  # der Fehler erreicht die Oberfläche, ohne Neustart

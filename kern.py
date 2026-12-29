@@ -408,20 +408,27 @@ def orte_speichern(ordner, archiv, datei=EINSTELLUNGEN, angebote=None, stornos=N
 
 def _archiv_kopieren(paare):
     """paare: (Quellordner, Zielordner). Kopiert fehlende Dateien. Vorhandene, abweichende
-    Dateien brechen alles ab, bevor etwas geschrieben ist."""
-    offen = {}
-    for quelle, ziel in paare:
-        if quelle == ziel or not quelle.is_dir():
+    Dateien brechen alles ab, bevor etwas geschrieben ist. Jede Datei gehört zum genauesten
+    Quellordner. Liefert alle (alt, neu), die jetzt an einem anderen Ort liegen."""
+    offen, umgezogen, vergeben = {}, [], set()
+    for quelle, ziel in sorted(paare, key=lambda p: len(p[0].parts), reverse=True):
+        if not quelle.is_dir():
             continue
-        if quelle in ziel.parents or ziel in quelle.parents:
+        if quelle != ziel and (quelle in ziel.parents or ziel in quelle.parents):
             raise Fehler("Ein neuer Ordner darf nicht im bisherigen liegen (und umgekehrt).")
         for datei in (d for d in quelle.rglob("*") if d.is_file()):
+            if datei in vergeben:
+                continue
+            vergeben.add(datei)
+            if quelle == ziel:
+                continue
             neu = ziel / datei.relative_to(quelle)
             if not neu.exists():
                 offen[neu] = datei
             elif neu.read_bytes() != datei.read_bytes():
                 raise Fehler(f"Im Zielordner liegt bereits eine andere Datei:\n{neu}\n"
                              "Es wurde nichts geändert.")
+            umgezogen.append((datei, neu))
     for neu, datei in offen.items():
         neu.parent.mkdir(parents=True, exist_ok=True)
         halb = neu.with_name(neu.name + ".tmp")
@@ -429,6 +436,35 @@ def _archiv_kopieren(paare):
         os.replace(halb, neu)
         if neu.name != "sha256.txt":
             neu.chmod(0o444)
+    return umgezogen
+
+
+def _alte_dateien_entfernen(speicher, umgezogen):
+    """Entfernt am alten Ort nur, was das Programm selbst angelegt hat und was am neuen Ort
+    nachweislich gleich vorliegt. Liefert, was sich nicht entfernen ließ."""
+    nummern = {b["nummer"] for b in speicher.rechnungen() + speicher.angebote() if b["nummer"]}
+    anlagen = speicher.ordner.resolve() / "anlagen"
+    reste, ordner = [], set()
+    for alt, neu in umgezogen:
+        eigen = alt.parent.name in nummern or anlagen in alt.parents
+        if not eigen or alt.resolve() == neu.resolve():
+            continue
+        try:
+            if alt.read_bytes() != neu.read_bytes():
+                reste.append(alt)
+                continue
+            alt.chmod(0o666)
+            alt.unlink()
+            ordner.update((alt.parent, alt.parent.parent))
+        except OSError:
+            reste.append(alt)
+    wurzeln = {p.resolve() for p in (speicher.ordner, speicher.archiv)}
+    for leer in sorted(ordner - wurzeln, key=lambda p: len(p.parts), reverse=True):
+        try:
+            leer.rmdir()  # nur, wenn wirklich leer
+        except OSError:
+            pass
+    return reste
 
 
 def _belegordner_loeschen(ordner):
@@ -449,15 +485,19 @@ def _belegordner_loeschen(ordner):
                      f"{ordner}\n{e}")
 
 
-def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, stornos=None):
+def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, stornos=None,
+             verschieben=False):
     """Wechselt die Speicherorte und liefert den neuen Speicher. Liegt am Ziel noch keine
     Datenbank, werden Datenbank und Rechnungen dorthin kopiert; sonst wird die vorhandene
-    geöffnet. Am alten Ort wird nichts gelöscht. angebote/stornos: None = Standardort."""
+    geöffnet. Am alten Ort wird nur beim Verschieben etwas entfernt, und erst, wenn alles
+    am neuen Ort liegt; was sich nicht entfernen ließ, steht in „reste“ des neuen Speichers.
+    angebote/stornos: None = Standardort."""
     ordner, archiv = Path(ordner).resolve(), Path(archiv).resolve()
     angebote = Path(angebote).resolve() if angebote else archiv / "Angebote"
     stornos = Path(stornos).resolve() if stornos else archiv
     gleich = ordner == speicher.ordner.resolve()
     vorhanden = (ordner / "daten.db").is_file()
+    umgezogen = []
     if gleich or not vorhanden:
         speicher.pruefe_ordner()
         paare = [(speicher.ordner.resolve() / "anlagen", ordner / "anlagen"),
@@ -465,7 +505,7 @@ def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, storn
                  (speicher.angebote_ordner.resolve(), angebote)]
         paare += [(speicher.ordner_von(r).resolve(), stornos / r["nummer"])
                   for r in speicher.rechnungen() if r["nummer"] and r.get("storno_zu")]
-        _archiv_kopieren(paare)
+        umgezogen = _archiv_kopieren(paare)
     if not gleich and not vorhanden:
         ordner.mkdir(parents=True, exist_ok=True)
         kopie = sqlite3.connect(ordner / "daten.db")
@@ -476,10 +516,23 @@ def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, storn
     neu = Speicher(ordner, archiv, angebote, stornos)
     if neu.alle_orte() != speicher.alle_orte():
         with neu.db:
+            art = "verschoben" if verschieben else "kopiert" if not vorhanden else "gewechselt"
             neu.protokollieren("Speicherorte geändert", "Einstellung", "Speicherorte",
-                               f"Daten: {ordner}; Rechnungen: {archiv}; Angebote: {angebote}; "
+                               f"Daten {art}: {ordner}; Rechnungen: {archiv}; Angebote: {angebote}; "
                                f"Stornos: {stornos}")
     orte_speichern(ordner, archiv, datei, angebote, stornos)
+    neu.reste = []
+    if verschieben and (gleich or not vorhanden):
+        if not gleich and neu.db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise Fehler("Die kopierte Datenbank ist beschädigt. Der alte Ort blieb unverändert.")
+        neu.reste = _alte_dateien_entfernen(speicher, umgezogen)
+        if not gleich:
+            alte_datenbank = speicher.ordner.resolve() / "daten.db"
+            speicher.db.close()
+            try:
+                alte_datenbank.unlink()
+            except OSError:
+                neu.reste.append(alte_datenbank)
     return neu
 
 
@@ -542,15 +595,16 @@ class Speicher:
 
     def einstellung_speichern(self, name, wert):
         with self.db:
-            kreise = {"nummernkreis": "Rechnungsnummern", "stornokreis": "Stornonummern",
-                      "angebotskreis": "Angebotsnummern"}
-            vorher = self.einstellung(name)
-            if name == "angebotskreis":
-                vorher = vorher or {"format": ANGEBOTSFORMAT}  # Vorgabe speichern ist keine Änderung
-            if name in kreise and wert != vorher:
-                self.protokollieren("Nummernkreis geändert", "Einstellung", kreise[name],
-                                    f"Format {wert.get('format')}"
-                                    + (f", mindestens {wert.get('start')}" if "start" in wert else ""))
+            kreise = {"nummernkreis": ("Rechnungsnummern", NUMMERNFORMAT),
+                      "stornokreis": ("Stornonummern", STORNOFORMAT),
+                      "angebotskreis": ("Angebotsnummern", ANGEBOTSFORMAT)}
+            if name in kreise:
+                titel, vorgabe = kreise[name]
+                alt, neu = ((x.get("format", vorgabe), x.get("start", 1))
+                            for x in (self.einstellung(name, {}), wert))
+                if alt != neu:
+                    self.protokollieren("Nummernkreis geändert", "Einstellung", titel,
+                                        f"Format {neu[0]}, mindestens {neu[1]}")
             self.db.execute("INSERT OR REPLACE INTO einstellungen VALUES(?,?)", (name, json.dumps(wert)))
 
     def firma(self):
@@ -797,9 +851,13 @@ class Speicher:
     def angebotsformat(self):
         return self.einstellung("angebotskreis", {}).get("format", ANGEBOTSFORMAT)
 
-    def naechste_angebotsnummer(self, jahr, format=None):
+    def naechste_angebotsnummer(self, jahr, kreis=None):
+        """Wie bei Rechnungen: höchste vergebene Nummer plus eins, mindestens die Startnummer."""
+        kreis = kreis or self.einstellung("angebotskreis", {})
+        format = kreis.get("format", ANGEBOTSFORMAT)
         return _folgenummer((n for (n,) in self.db.execute(
-            "SELECT nummer FROM angebote WHERE nummer IS NOT NULL")), format or self.angebotsformat(), jahr)
+            "SELECT nummer FROM angebote WHERE nummer IS NOT NULL")), format, jahr,
+            _startnummer(kreis, format, jahr))
 
     def nummernformate(self):
         """(Format der Rechnungsnummern, Format der Stornonummern)"""
@@ -847,9 +905,11 @@ class Speicher:
         for pfad in ordner:
             _belegordner_loeschen(pfad)
 
-    def nummernkreise_speichern(self, kreis, stornoformat, angebotsformat=None):
-        angebotsformat = angebotsformat or self.angebotsformat()
-        formate = (kreis["format"], stornoformat, angebotsformat)
+    def nummernkreise_speichern(self, kreis, storno, angebot=None):
+        """storno und angebot: Kreis wie bei Rechnungen, oder nur das Format."""
+        angebot = angebot or self.einstellung("angebotskreis", {"format": ANGEBOTSFORMAT})
+        storno, angebot = ({"format": x} if isinstance(x, str) else x for x in (storno, angebot))
+        formate = (kreis["format"], storno["format"], angebot["format"])
         for format in formate:
             if formate_ueberschneiden(format, TESTFORMAT):
                 raise Fehler(f"Das Format {format} könnte Nummern erzeugen, die für Testrechnungen "
@@ -858,18 +918,16 @@ class Speicher:
             raise Fehler("Rechnungs-, Storno- und Angebotsnummern könnten gleich werden. Bitte die "
                          "Formate unterscheidbar wählen, zum Beispiel durch ein anderes Kürzel.")
         self.einstellung_speichern("nummernkreis", kreis)
-        self.einstellung_speichern("stornokreis", {"format": stornoformat})
-        self.einstellung_speichern("angebotskreis", {"format": angebotsformat})
+        self.einstellung_speichern("stornokreis", storno)
+        self.einstellung_speichern("angebotskreis", angebot)
 
     def naechste_nummer(self, jahr, kreis=None, storno=False):
         """Höchste vergebene Nummer im Format plus eins, mindestens die eingestellte Startnummer."""
         kreis = kreis or self.einstellung("stornokreis" if storno else "nummernkreis", {})
         format = kreis.get("format", STORNOFORMAT if storno else NUMMERNFORMAT)
-        # Die Startnummer gilt nur in ihrem Jahr; ohne Jahr im Format immer
-        gilt = "{JJ" not in format or kreis.get("jahr") == jahr
         return _folgenummer((n for (n,) in self.db.execute(
             "SELECT nummer FROM rechnungen WHERE nummer IS NOT NULL")), format, jahr,
-            kreis.get("start", 1) if gilt else 1)
+            _startnummer(kreis, format, jahr))
 
 
 FANG = 2  # Millimeter, ab denen ein Baustein an einer Kante einrastet
@@ -1006,6 +1064,11 @@ def _folgenummer(vergeben, format, jahr, start=1):
     muster = re.compile(re.escape(davor) + r"(\d+)" + re.escape(danach))
     hoechste = max((int(m[1]) for n in vergeben if (m := muster.fullmatch(n))), default=0)
     return f"{davor}{max(hoechste + 1, start):0{stellen}d}{danach}"
+
+
+def _startnummer(kreis, format, jahr):
+    """Die eingestellte Startnummer gilt nur in ihrem Jahr; ohne Jahr im Format immer."""
+    return kreis.get("start", 1) if "{JJ" not in format or kreis.get("jahr") == jahr else 1
 
 
 def neue_rechnung(kunde_id=None):

@@ -1,15 +1,16 @@
-"""Reiter „Info“: Version, Update-Prüfung, Lizenzen."""
+"""Einstellungen → „Info und Updates“: Version, Update-Prüfung, Lizenzen."""
 import os
 import shutil
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 import kern
 import update
 from dialoge import knoepfe
 from version import REPO, VERSION
+import meldung as messagebox
 
 
 def aktualisieren(app, neu):

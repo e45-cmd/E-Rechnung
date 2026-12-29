@@ -3,7 +3,6 @@ import copy
 import tempfile
 import traceback
 from pathlib import Path
-from tkinter import messagebox
 
 from PIL import Image, ImageDraw
 
@@ -13,6 +12,7 @@ import kern
 import pdf
 import pruefung
 import vorlagen
+import meldung as messagebox
 
 # Gültig nach Schema, aber unvollständig
 UBL_MINIMAL = (

@@ -4,7 +4,7 @@ import os
 import shutil
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 import anlagen
 import angebot
@@ -27,6 +27,7 @@ from rechnungsdialog import OHNE_ZIEL, RechnungDialog
 from speicherort import beim_start_oeffnen, speicherort_reiter
 from testdialog import TestLoeschenDialog
 from vorlagen import vorlagen_reiter
+import meldung as messagebox
 
 
 class ZahlungDialog(Dialog):
@@ -81,7 +82,11 @@ class App(tk.Tk):
         # Manche Aktionen (Vorlagen, Sicherung) befüllen nicht alles neu
         buch.bind("<<NotebookTabChanged>>",
                   lambda _: hasattr(self, "protokoll_laden") and self.protokoll_laden())
-        r, an, k, ar, vl, f, pr, so, ei, pk, i = (ttk.Frame(buch, padding=12) for _ in range(11))
+        r, an, k, ar, vl, f, pr, pk = (ttk.Frame(buch, padding=12) for _ in range(8))
+        unter = self.einstellungsbuch = ttk.Notebook(buch, padding=(8, 8, 8, 0))
+        ei, so, i = (ttk.Frame(unter, padding=12) for _ in range(3))
+        for seite, titel in ((ei, "Nummern und Sicherung"), (so, "Speicherorte"), (i, "Info und Updates")):
+            unter.add(seite, text=titel)
         buch.add(r, text="Rechnungen")
         buch.add(an, text="Angebote")
         buch.add(k, text="Kunden")
@@ -89,10 +94,8 @@ class App(tk.Tk):
         buch.add(vl, text="Vorlagen")
         buch.add(f, text="Meine Firma")
         buch.add(pr, text="Prüfen")
-        buch.add(so, text="Speicherorte")
-        buch.add(ei, text="Einstellungen")
+        buch.add(unter, text="Einstellungen")
         buch.add(pk, text="Protokoll")
-        buch.add(i, text="Info")
         self.vtab = vorlagen_reiter(self, vl)
         self.atab = artikel_reiter(self, ar)
         pruef_reiter(self, pr)

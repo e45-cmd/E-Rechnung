@@ -1,33 +1,44 @@
-"""Reiter „Einstellungen“: Nummernkreis und Sicherung."""
+"""Einstellungen → „Nummern und Sicherung“."""
 import tkinter as tk
 from datetime import date
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 import kern
 import sicherung
 from dialoge import knoepfe
+import meldung as messagebox
+
+
+# Name der Einstellung -> (Titel, Vorgabe); Reihenfolge wie bei nummernkreise_speichern
+KREISE = {"nummernkreis": ("Rechnungsnummern", kern.NUMMERNFORMAT),
+          "stornokreis": ("Stornonummern", kern.STORNOFORMAT),
+          "angebotskreis": ("Angebotsnummern", kern.ANGEBOTSFORMAT)}
 
 
 def einstellungen_reiter(app, eltern):
     """Baut den Reiter und liefert die Funktion, die ihn neu befüllt."""
     nummern = ttk.LabelFrame(eltern, text="Nummernkreise", padding=10)
     nummern.pack(fill="x")
-    muster, start, storno, angebot = (tk.StringVar(app) for _ in range(4))
-    vorschau = ttk.Label(nummern, font=("Segoe UI", 10, "bold"))
-    for zeile, (titel, variable, breite) in enumerate(
-            (("Format", muster, 30), ("Nächste laufende Nummer mindestens", start, 8),
-             ("Format der Stornonummern", storno, 30), ("Format der Angebotsnummern", angebot, 30))):
-        ttk.Label(nummern, text=titel).grid(row=zeile, column=0, sticky="w", pady=2, padx=(0, 10))
-        ttk.Entry(nummern, textvariable=variable, width=breite).grid(row=zeile, column=1, sticky="w")
-    ttk.Label(nummern, foreground="gray", wraplength=640, text=
+    # je Kreis: (Format, nächste laufende Nummer)
+    felder = {name: (tk.StringVar(app), tk.StringVar(app)) for name in KREISE}
+    for zeile, (name, (titel, _)) in enumerate(KREISE.items()):
+        muster, start = felder[name]
+        ttk.Label(nummern, text=f"Format der {titel}").grid(row=zeile, column=0, sticky="w", pady=2)
+        ttk.Entry(nummern, textvariable=muster, width=24).grid(row=zeile, column=1, sticky="w", padx=8)
+        ttk.Label(nummern, text="Nächste laufende Nummer mindestens").grid(row=zeile, column=2,
+                                                                          sticky="w", padx=(8, 8))
+        ttk.Entry(nummern, textvariable=start, width=8).grid(row=zeile, column=3, sticky="w")
+    ttk.Label(nummern, foreground="gray", wraplength=720, text=
               "{JJJJ} = Jahr, {JJ} = Jahr zweistellig, {NNNN} = laufende Nummer (so viele Stellen wie N). "
               "Steht das Jahr im Format, beginnt die Zählung jedes Jahr neu. Die Mindestnummer gilt "
               "für das laufende Jahr, zum Beispiel beim Umstieg von einem anderen Programm.").grid(
-        row=4, column=0, columnspan=2, sticky="w", pady=4)
-    vorschau.grid(row=5, column=0, columnspan=2, sticky="w")
+        row=3, column=0, columnspan=4, sticky="w", pady=4)
+    vorschau = ttk.Label(nummern, font=("Segoe UI", 10, "bold"))
+    vorschau.grid(row=4, column=0, columnspan=3, sticky="w")
 
-    def eingabe():
+    def eingabe(name):
+        muster, start = felder[name]
         wert = start.get().strip() or "1"
         if not wert.isdigit() or int(wert) < 1:
             raise kern.Fehler("Die laufende Nummer muss eine ganze Zahl ab 1 sein.")
@@ -35,26 +46,25 @@ def einstellungen_reiter(app, eltern):
 
     def zeigen(*_):
         try:
-            jahr, format = date.today().year, storno.get().strip()
-            text = (f"Nächste Rechnung: {app.speicher.naechste_nummer(jahr, eingabe())}    "
-                    "Storno: " + app.speicher.naechste_nummer(jahr, {"format": format}, storno=True)
-                    + "    Angebot: " + app.speicher.naechste_angebotsnummer(jahr, angebot.get().strip()))
+            jahr = date.today().year
+            text = ("Nächste Rechnung: " + app.speicher.naechste_nummer(jahr, eingabe("nummernkreis"))
+                    + "    Storno: "
+                    + app.speicher.naechste_nummer(jahr, eingabe("stornokreis"), storno=True)
+                    + "    Angebot: "
+                    + app.speicher.naechste_angebotsnummer(jahr, eingabe("angebotskreis")))
         except kern.Fehler as e:
             text = str(e)
         vorschau["text"] = text
 
     def nummern_speichern():
-        kreis = eingabe()
-        app.speicher.nummernkreise_speichern(kreis, storno.get().strip(),
-                                             angebot.get().strip())  # prüft die Formate
+        app.speicher.nummernkreise_speichern(*(eingabe(name) for name in KREISE))  # prüft die Formate
         zeigen()
         messagebox.showinfo("Gespeichert", vorschau["text"])
 
-    muster.trace_add("write", zeigen)
-    start.trace_add("write", zeigen)
-    storno.trace_add("write", zeigen)
-    angebot.trace_add("write", zeigen)
-    ttk.Button(nummern, text="Speichern", command=nummern_speichern).grid(row=5, column=2, padx=10)
+    for paar in felder.values():
+        for variable in paar:
+            variable.trace_add("write", zeigen)
+    ttk.Button(nummern, text="Speichern", command=nummern_speichern).grid(row=4, column=3, sticky="e")
 
     rahmen = ttk.LabelFrame(eltern, text="Sicherung", padding=10)
     rahmen.pack(fill="x", pady=(12, 0))
@@ -97,12 +107,12 @@ def einstellungen_reiter(app, eltern):
     knoepfe(rahmen, ("Jetzt sichern…", jetzt_sichern), ("Wiederherstellen…", zurueckholen)).pack(anchor="w")
 
     def laden():
-        kreis = app.speicher.einstellung("nummernkreis", {})
-        muster.set(kreis.get("format", kern.NUMMERNFORMAT))
-        storno.set(app.speicher.nummernformate()[1])
-        angebot.set(app.speicher.angebotsformat())
-        start.set(str(kreis.get("start", 1) if kreis.get("jahr") == date.today().year
-                      or "{JJ" not in muster.get() else 1))
+        for name, (_, vorgabe) in KREISE.items():
+            kreis = app.speicher.einstellung(name, {})
+            muster, start = felder[name]
+            muster.set(kreis.get("format", vorgabe))
+            start.set(str(kreis.get("start", 1) if kreis.get("jahr") == date.today().year
+                          or "{JJ" not in muster.get() else 1))
         zeigen()
         letzte = app.speicher.einstellung("sicherung", {})
         stand["text"] = (f"Letzte Sicherung: {date.fromisoformat(letzte['datum']):%d.%m.%Y} "

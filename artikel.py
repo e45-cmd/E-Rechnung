@@ -1,9 +1,10 @@
 """Reiter „Artikel“: wiederverwendbare Leistungen und Waren."""
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 import kern
 from dialoge import Dialog, Textfeld, doppelklick, knoepfe, kontextmenue, mit_auswahl, tabelle
+import meldung as messagebox
 
 
 class ArtikelDialog(Dialog):
