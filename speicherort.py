@@ -5,7 +5,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 import kern
-from dialoge import knoepfe
+from dialoge import alle_geschlossen, knoepfe
 import meldung as messagebox
 
 
@@ -97,6 +97,7 @@ def speicherort_reiter(app, eltern):
         neu = [f.get() for f in felder]
         if neu == jetzige():
             return
+        alle_geschlossen(app, "die Speicherorte ändern")
         ordner, verschieben = Path(neu[0]), False
         if ordner != alt.ordner.resolve() and (ordner / "daten.db").is_file():
             if not messagebox.askokcancel("Speicherorte ändern",

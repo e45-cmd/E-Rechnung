@@ -5,7 +5,8 @@ from tkinter import filedialog, ttk
 
 import angebot
 import kern
-from dialoge import doppelklick, knoepfe, kontextmenue, nach_auswahl, tabelle
+from dialoge import (doppelklick, knoepfe, kontextmenue, nach_auswahl, nicht_geoeffnet, offenes_fenster,
+                     tabelle)
 import meldung as messagebox
 
 
@@ -33,7 +34,7 @@ def angebote_reiter(app, eltern, dialog):
         a = gewaehlt()
         if a["nummer"]:
             os.startfile(angebot.datei(app.speicher, a["nummer"]).parent)
-        else:
+        elif not offenes_fenster(app, "angebot", a["id"]):
             dialog(app, a)
 
     def duplizieren():
@@ -43,6 +44,7 @@ def angebote_reiter(app, eltern, dialog):
         a = gewaehlt()
         if a["nummer"]:
             raise kern.Fehler("Erstellte Angebote bleiben im Archiv.")
+        nicht_geoeffnet(app, "angebot", a["id"], "Dieser Entwurf")
         if messagebox.askyesno("Entwurf löschen", "Diesen Angebotsentwurf endgültig löschen?"):
             app.speicher.angebot_loeschen(a["id"])
             app.laden()

@@ -6,7 +6,7 @@ from tkinter import filedialog, ttk
 
 import kern
 import sicherung
-from dialoge import knoepfe
+from dialoge import alle_geschlossen, knoepfe
 import meldung as messagebox
 
 
@@ -85,6 +85,7 @@ def einstellungen_reiter(app, eltern):
             messagebox.showinfo("Gesichert", f"Sicherung erstellt:\n{datei}")
 
     def zurueckholen():
+        alle_geschlossen(app, "die Sicherung wiederherstellen")
         datei = filedialog.askopenfilename(title="Sicherung wählen", filetypes=[("Sicherung", "*.zip")])
         if not datei:
             return

@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import fensterlage
+import kern
 import meldung as messagebox
 
 
@@ -106,22 +107,75 @@ class Textfeld(tk.Text):
             self.edit_modified(False)
 
 
+def offene_fenster(app):
+    """Die Bearbeitungsfenster, neben denen das Hauptfenster benutzbar bleibt."""
+    return [w for w in app.winfo_children() if isinstance(w, Dialog) and not w.modal and w.winfo_exists()]
+
+
+def offenes_fenster(app, art, kennung):
+    """Holt das Fenster zu diesem Datensatz nach vorn, falls es schon offen ist. Zwei Fenster zum
+    selben Datensatz würden sich gegenseitig überschreiben."""
+    for fenster in offene_fenster(app):
+        if kennung is not None and fenster.schluessel() == (art, kennung):
+            fenster.hervorholen()
+            return fenster
+    return None
+
+
+def nicht_geoeffnet(app, art, kennung, was):
+    if offenes_fenster(app, art, kennung):
+        raise kern.Fehler(f"{was} ist noch in einem Fenster geöffnet. Bitte dieses zuerst schließen.")
+
+
+def alle_geschlossen(app, vorhaben):
+    """Vor allem, was die Datenbank wechselt oder das Programm neu startet."""
+    if fenster := offene_fenster(app):
+        fenster[0].hervorholen()
+        raise kern.Fehler(f"Bitte zuerst alle Bearbeitungsfenster schließen, dann {vorhaben}.")
+
+
 class Dialog(tk.Toplevel):
+    modal = True  # Rückfragen sperren das Hauptfenster, Bearbeitungsfenster nicht
+
     def __init__(self, app, titel):
         super().__init__(app)
         self.app = app
         self.title(titel)
-        self.transient(app)
+        if self.modal:
+            self.transient(app)  # „transient“ nähme die Knöpfe zum Minimieren und Maximieren
         # Jede Dialogart merkt sich ihre eigene Position; anfangs über dem Hauptfenster
         self.anfangslage = (app.winfo_x() + 40, app.winfo_y() + 40)
         self.lage_gemerkt = fensterlage.merken(self, getattr(self, "lagename", type(self).__name__),
                                              self.anfangslage)
+        gleiche = [w for w in offene_fenster(app) if w is not self and type(w) is type(self)]
+        if gleiche and gleiche[-1].state() == "normal":  # versetzt, nicht deckungsgleich
+            self.geometry(f"+{gleiche[-1].winfo_x() + 30}+{gleiche[-1].winfo_y() + 30}")
+            self.lage_gemerkt = True
         self.rahmen = ttk.Frame(self, padding=14)
         self.rahmen.pack(fill="both", expand=True)
-        self.after(50, self.grab_set)
+        self.after(50, self.grab_set if self.modal else self.focus_set)
         self.gemerkter_stand = None
         self.protocol("WM_DELETE_WINDOW", self.schliessen)
         self.bind("<Escape>", lambda _: self.schliessen())
+
+    def schluessel(self):
+        """(Art, Nummer in der Datenbank) des bearbeiteten Datensatzes, sonst None."""
+        return None
+
+    def hervorholen(self):
+        if self.state() == "iconic":
+            self.deiconify()
+        self.lift()
+        self.focus_force()
+
+    def aktualisieren(self):
+        """Übernimmt, was inzwischen im Hauptfenster geändert wurde."""
+
+    def neu_laden(self):
+        unveraendert = self.stand() == self.gemerkter_stand
+        self.aktualisieren()
+        if unveraendert:  # nur das Übernommene ist keine ungespeicherte Änderung
+            self.stand_merken()
 
     def stand(self):
         """Die Eingaben, deren Verlust beim Schließen eine Rückfrage wert ist."""

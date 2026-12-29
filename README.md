@@ -81,6 +81,9 @@ erste Zeile in der E-Rechnung die Bezeichnung.
 **0 % Umsatzsteuer** bedeutet Reverse Charge (Leistungen an Unternehmen im EU-Ausland): Trage beim
 Kunden Land und USt-IdNr. ein. Warenlieferungen sind damit nicht abgedeckt.
 
+**Fenster.** Entwürfe, Vorlagen, Kunden und Artikel öffnen sich in eigenen Fenstern, die du
+minimieren und maximieren kannst. Das Hauptfenster bleibt dabei benutzbar.
+
 **Vorlagen.** Jede Vorlage besteht aus Bausteinen (Logo, Anschriften, Angaben, Überschrift, eigene
 Textfelder), die du in der Vorschau ziehst oder über Zahlen und Pfeiltasten einstellst.
 Hilfslinien zeigen, womit sie bündig sind. Positionen und Summen folgen ab der gestrichelten Linie.

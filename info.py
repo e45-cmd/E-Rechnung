@@ -8,13 +8,14 @@ from tkinter import ttk
 
 import kern
 import update
-from dialoge import knoepfe
+from dialoge import alle_geschlossen, knoepfe
 from version import REPO, VERSION
 import meldung as messagebox
 
 
 def aktualisieren(app, neu):
     """Lädt und prüft im Hintergrund; das Wartefenster sperrt solange alle Eingaben."""
+    alle_geschlossen(app, "das Update erneut starten")
     warten = tk.Toplevel(app)
     warten.title("Update")
     warten.transient(app)

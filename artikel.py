@@ -3,11 +3,14 @@ import tkinter as tk
 from tkinter import ttk
 
 import kern
-from dialoge import Dialog, Textfeld, doppelklick, knoepfe, kontextmenue, mit_auswahl, tabelle
+from dialoge import (Dialog, Textfeld, doppelklick, knoepfe, kontextmenue, mit_auswahl, nicht_geoeffnet,
+                     offenes_fenster, tabelle)
 import meldung as messagebox
 
 
 class ArtikelDialog(Dialog):
+    modal = False
+
     def __init__(self, app, artikel):
         super().__init__(app, "Artikel")
         self.artikel = artikel
@@ -39,6 +42,9 @@ class ArtikelDialog(Dialog):
             row=len(felder) + 1, column=1, sticky="e", pady=(10, 0))
         self.stand_merken()
 
+    def schluessel(self):
+        return "artikel", self.artikel.get("id")
+
     def stand(self):
         return [v.get() for v in self.v.values()], self.arbeit.get()
 
@@ -65,10 +71,13 @@ def artikel_reiter(app, eltern):
         return next(a for a in app.speicher.artikel() if a["id"] == int(auswahl[0]))
 
     def bearbeiten():
-        ArtikelDialog(app, gewaehlt())
+        a = gewaehlt()
+        if not offenes_fenster(app, "artikel", a["id"]):
+            ArtikelDialog(app, a)
 
     def loeschen():
         a = gewaehlt()
+        nicht_geoeffnet(app, "artikel", a["id"], "Dieser Artikel")
         if messagebox.askyesno("Artikel löschen", f"„{kern.einzeilig(a['text'])}“ endgültig löschen?"):
             app.speicher.artikel_loeschen(a["id"])
             app.laden()

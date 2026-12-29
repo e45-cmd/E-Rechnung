@@ -16,8 +16,8 @@ from angebotsreiter import angebote_reiter
 from artikel import artikel_reiter
 import fensterlage
 from datumsfeld import Datumsfeld
-from dialoge import (Dialog, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl, nach_auswahl,
-                     tabelle)
+from dialoge import (Dialog, alle_geschlossen, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl,
+                     nach_auswahl, nicht_geoeffnet, offene_fenster, offenes_fenster, tabelle)
 from einstellungsreiter import einstellungen_reiter
 from info import info_reiter
 from kundendialog import KundeDialog
@@ -76,6 +76,7 @@ class App(tk.Tk):
         fensterlage.merken(self, "Hauptfenster", (max((self.winfo_screenwidth() - 860) // 2, 0),
                                                   max((self.winfo_screenheight() - 600) // 3, 0)))
         self.speicher = beim_start_oeffnen(self)
+        self.protocol("WM_DELETE_WINDOW", self.beenden)
         self.pruefer = []  # schalten die Knöpfe passend zur Auswahl
         buch = ttk.Notebook(self)
         buch.pack(fill="both", expand=True)
@@ -240,6 +241,8 @@ class App(tk.Tk):
         for pruefen in self.pruefer:
             pruefen()
         self.protokoll_laden()
+        for fenster in offene_fenster(self):
+            fenster.neu_laden()
 
     def rechnung_erlaubt(self):
         a = self.rtab.selection()
@@ -274,13 +277,14 @@ class App(tk.Tk):
         r = self.gewaehlt()
         if r["nummer"]:
             self.ordner()
-        else:
+        elif not offenes_fenster(self, "rechnung", r["id"]):
             RechnungDialog(self, r)
 
     def loeschen(self):
         r = self.gewaehlt()
         if r["nummer"]:
             raise kern.Fehler("Festgeschriebene Rechnungen bleiben erhalten. Bitte stornieren.")
+        nicht_geoeffnet(self, "rechnung", r["id"], "Dieser Entwurf")
         if messagebox.askyesno("Entwurf löschen", "Diesen Entwurf endgültig löschen?"):
             self.speicher.entwurf_loeschen(r["id"])
             self.laden()
@@ -289,6 +293,7 @@ class App(tk.Tk):
         r = self.gewaehlt()
         if r["nummer"]:
             raise kern.Fehler("Bereits festgeschrieben.")
+        nicht_geoeffnet(self, "rechnung", r["id"], "Dieser Entwurf")  # dort kann Ungespeichertes stehen
         self.festschreiben(r["id"], self)
 
     def festschreiben(self, rid, fenster):
@@ -333,7 +338,10 @@ class App(tk.Tk):
             self.laden()
 
     def test_loeschen(self):
-        TestLoeschenDialog(self, self.gewaehlt()["id"])
+        rid = self.gewaehlt()["id"]
+        for r in self.speicher.test_verbund(rid):  # auch ein offener Storno-Entwurf würde gelöscht
+            nicht_geoeffnet(self, "rechnung", r["id"], "Der zugehörige Entwurf")
+        TestLoeschenDialog(self, rid)
 
     def angebot_erstellen(self, aid, fenster):
         if not messagebox.askyesno(
@@ -380,7 +388,18 @@ class App(tk.Tk):
     def kunde_bearbeiten(self):
         a = self.ktab.selection()
         if a:
-            KundeDialog(self, self.speicher.kunde(int(a[0])))
+            if not offenes_fenster(self, "kunde", int(a[0])):
+                KundeDialog(self, self.speicher.kunde(int(a[0])))
+
+    def beenden(self):
+        """Schließen des Hauptfensters: erst jedes Bearbeitungsfenster, mit dessen Rückfrage."""
+        for fenster in offene_fenster(self):
+            if fenster.stand() != fenster.gemerkter_stand:
+                fenster.hervorholen()
+            fenster.schliessen()
+            if fenster.winfo_exists():
+                return
+        self.destroy()
 
     def speicher_wechseln(self, speicher):
         self.speicher.db.close()
@@ -414,6 +433,8 @@ class App(tk.Tk):
 
     def kunde_loeschen(self):
         a = self.ktab.selection()
+        if a:
+            nicht_geoeffnet(self, "kunde", int(a[0]), "Dieser Kunde")
         if a and messagebox.askyesno(
                 "Kunde löschen", f"„{self.speicher.kunde(int(a[0]))['name']}“ wirklich endgültig löschen?",
                 icon="warning", default="no"):

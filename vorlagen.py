@@ -9,7 +9,8 @@ from tkinter import colorchooser, filedialog, ttk
 import kern
 import pdf
 from baukasten import Baukasten
-from dialoge import Dialog, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl, tabelle
+from dialoge import (Dialog, doppelklick, formular, knoepfe, kontextmenue, mit_auswahl, nicht_geoeffnet,
+                     offenes_fenster, tabelle)
 from formatfelder import Formatfelder
 import meldung as messagebox
 
@@ -45,6 +46,8 @@ WIE_VORLAGE = "wie Vorlage"
 
 
 class VorlageDialog(Dialog):
+    modal = False
+
     lagename = "VorlagenEditor"  # eigene Fenstermaße, seit die Vorschau dazugehört
 
     def __init__(self, app, vorlage):
@@ -414,6 +417,17 @@ class VorlageDialog(Dialog):
         Formatfelder(self.bereichsrahmen, werte, lambda: self.vorschau.aktualisieren(),
                      ausrichtung=name not in ("tabellenkopf", "positionen")).pack(anchor="w")
 
+    def schluessel(self):
+        return "vorlage", self.vorlage.get("id")
+
+    def aktualisieren(self):
+        if not self.var["eigene_firma"].get():  # angezeigt wird „Meine Firma“
+            firma = self.app.speicher.firma()
+            for schluessel, variable in self.fv.items():
+                variable.set(firma.get(schluessel, ""))
+            self.ku.set(firma.get("kleinunternehmer", False))
+        self.vorschau.aktualisieren()
+
     def firma_sperren(self):
         an = self.var["eigene_firma"].get()
         for feld in self.firmenfelder:
@@ -520,13 +534,16 @@ def vorlagen_reiter(app, eltern):
 
     def loeschen():
         v = gewaehlt()
+        nicht_geoeffnet(app, "vorlage", v["id"], "Diese Vorlage")
         if messagebox.askyesno("Vorlage löschen", f"Vorlage „{v['name']}“ löschen?\n"
                                "Bereits festgeschriebene Rechnungen bleiben unverändert."):
             app.speicher.vorlage_loeschen(v["id"])
             app.laden()
 
     def bearbeiten():
-        VorlageDialog(app, gewaehlt())
+        v = gewaehlt()
+        if not offenes_fenster(app, "vorlage", v["id"]):
+            VorlageDialog(app, v)
 
     leiste = knoepfe(eltern, ("Neue Vorlage", neu), ("Bearbeiten", bearbeiten),
                      ("Duplizieren", duplizieren), ("Löschen", loeschen))

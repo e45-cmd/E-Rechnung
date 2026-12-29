@@ -26,6 +26,8 @@ KEIN_BEZUG = "kein Bezug"
 
 
 class RechnungDialog(Dialog):
+    modal = False
+
     def __init__(self, app, rechnung):
         self.angebot = rechnung.get("art") == "angebot"
         storno = rechnung.get("storno_zu")  # Kunde und Positionen stehen dann fest
@@ -205,6 +207,26 @@ class RechnungDialog(Dialog):
         if not self.lage_gemerkt:  # eine selbst gewählte Position bleibt unangetastet
             self.ins_bild_ruecken()
         self.stand_merken()
+
+    def schluessel(self):
+        return "angebot" if self.angebot else "rechnung", self.r.get("id")
+
+    def aktualisieren(self):
+        sp = self.app.speicher
+        for feld, eintraege in ((self.kunde, sp.kunden()), (self.artikelwahl, sp.artikel())):
+            feld.eintraege = eintraege
+            if feld.wert_id is not None:
+                feld.setzen(feld.wert_id)
+        gewaehlt = self.vorlagen.get(self.vorlage.get())
+        art = "angebot" if self.angebot else "storno" if self.r.get("storno_zu") else "rechnung"
+        self.vorlagen = kern.vorlagen_auswahl(sp.vorlagen(), art)
+        self.vorlage["values"] = list(self.vorlagen)
+        self.vorlage.set(next((t for t, i in self.vorlagen.items() if i == gewaehlt),
+                              next(iter(self.vorlagen))))
+        if not (self.angebot or self.r.get("storno_zu")):
+            self.bezug_zeigen()
+        self.anlagen_zeigen()
+        self.zeigen()
 
     def stand(self):
         offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))

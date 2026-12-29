@@ -2,6 +2,14 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.4.0 – 29.12.2026
+
+- Die Fenster für Rechnung, Angebot, Storno, Vorlage, Kunde und Artikel lassen sich **minimieren und
+  maximieren**
+- Das **Hauptfenster bleibt benutzbar**, während sie offen sind; dort Angelegtes steht im offenen
+  Entwurf sofort zur Wahl. Ein geöffneter Datensatz lässt sich nicht löschen oder von außen
+  festschreiben, und vor dem Beenden fragt jedes Fenster mit ungespeicherten Änderungen nach
+
 ## 1.3.0 – 29.12.2026
 
 - **Währungen:** Artikel haben eine Standardwährung; bei der Position lässt sie sich für den ganzen

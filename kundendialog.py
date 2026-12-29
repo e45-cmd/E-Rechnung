@@ -10,6 +10,8 @@ from dialoge import Dialog, formular, knoepfe, tabelle
 
 
 class KundeDialog(Dialog):
+    modal = False
+
     def __init__(self, app, kunde):
         super().__init__(app, "Kunde")
         self.kunde = kunde
@@ -24,6 +26,9 @@ class KundeDialog(Dialog):
         ttk.Button(self.rahmen, text="Speichern", command=self.speichern).grid(
             row=zeile + 2, column=1, sticky="e", pady=(10, 0))
         self.stand_merken()
+
+    def schluessel(self):
+        return "kunde", self.kunde.get("id")
 
     def anlagen_aufbauen(self, zeile):
         self.anlagen = [dict(a) for a in self.kunde.get("anlagen", [])]

@@ -18,6 +18,7 @@ from pypdf import PdfReader
 
 import angebot
 import app
+import dialoge
 import fensterlage
 import erechnung
 import formatfelder
@@ -102,6 +103,42 @@ class Oberflaeche(unittest.TestCase):
         self.assertNotIn("waehrung", d.r)
         self.assertNotIn("kurs", d.r)
         self.assertFalse(d.kursrahmen.winfo_children())
+        d.destroy()
+
+    def test_hauptfenster_bleibt_neben_dem_entwurf_benutzbar(self):
+        d = self.entwurf(["Beratung"])
+        self.assertIsNone(self.app.grab_current())
+        self.assertEqual(str(d.wm_transient()), "")  # sonst fehlen Minimieren und Maximieren
+        self.assertEqual(d.resizable(), (True, True))
+        d.iconify()
+        self.lauf()
+        d.hervorholen()
+        self.assertEqual(d.state(), "normal")
+
+        # Im Hauptfenster Angelegtes steht sofort im offenen Entwurf zur Wahl
+        kid = self.sp.kunde_speichern({"name": "Neu GmbH", "ort": "Ulm"})
+        self.sp.artikel_speichern({"text": "Frisch", "preis": "5", "satz": "19", "einheit": "Stück"})
+        self.app.laden()
+        self.assertIn(kid, [k["id"] for k in d.kunde.eintraege])
+        self.assertIn("Frisch", [a["text"] for a in d.artikelwahl.eintraege])
+        d.destroy()
+
+    def test_offener_entwurf_ist_vor_dem_hauptfenster_geschuetzt(self):
+        d = self.entwurf(["Beratung"])
+        d.speichern(schliessen=False)
+        self.app.rtab.selection_set(str(d.r["id"]))
+        self.app.oeffnen()  # kein zweites Fenster zum selben Entwurf
+        self.assertEqual(len(dialoge.offene_fenster(self.app)), 1)
+        for aktion in (self.app.loeschen, self.app.abschliessen):
+            with self.assertRaisesRegex(kern.Fehler, "geöffnet"):
+                aktion()
+        with self.assertRaisesRegex(kern.Fehler, "Bearbeitungsfenster"):
+            dialoge.alle_geschlossen(self.app, "weitermachen")
+
+        d.betreff.set("noch nicht gespeichert")
+        self.app.beenden()  # „Nein“ auf „Änderungen verwerfen?“: alles bleibt offen
+        self.assertTrue(d.winfo_exists())
+        self.assertTrue(self.app.winfo_exists())
         d.destroy()
 
     def entwurf(self, texte="", kunde=True):

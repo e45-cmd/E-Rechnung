@@ -32,9 +32,19 @@ class Meldung(tk.Toplevel):
         self.destroy()
 
 
+def _aktives_fenster():
+    """Sonst läge die Rückfrage am Hauptfenster und womöglich hinter einem Bearbeitungsfenster."""
+    wurzel = tk._get_default_root()
+    try:
+        fokus = wurzel.focus_get()
+    except (KeyError, tk.TclError):  # Fokus in einer aufgeklappten Liste
+        fokus = None
+    return fokus.winfo_toplevel() if fokus else wurzel
+
+
 def frage(titel, text, knoepfe, vorgabe=None, abbruch=None, bild="question", parent=None):
     """Hält an, bis ein Knopf gedrückt ist, und liefert dessen Beschriftung."""
-    eltern = parent or tk._get_default_root()
+    eltern = parent or _aktives_fenster()
     davor = eltern.grab_current()
     fenster = Meldung(eltern, titel, text, knoepfe, vorgabe, abbruch or knoepfe[-1], bild)
     fenster.update_idletasks()
