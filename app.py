@@ -181,6 +181,9 @@ class RechnungDialog(Dialog):
                      state="readonly", width=5).grid(row=1, column=4, sticky="n")
         ttk.Label(ein, text="0 % = Reverse Charge (EU)", foreground="gray").grid(
             row=2, column=3, columnspan=2, sticky="e")
+        self.p["arbeit"] = tk.StringVar(self)
+        ttk.Checkbutton(ein, text="Arbeitskosten", variable=self.p["arbeit"], onvalue="1",
+                        offvalue="").grid(row=2, column=1, columnspan=2, sticky="nw")
         leiste = knoepfe(unten, ("Änderung speichern", self.aendern), ("Als neue Position", self.hinzu),
                          ("Entfernen", self.entfernen), ("↑ Nach oben", lambda: self.schieben(-1)),
                          ("↓ Nach unten", lambda: self.schieben(1)))
@@ -197,6 +200,10 @@ class RechnungDialog(Dialog):
         self.notiz = tk.Text(unten, height=2, width=70, font=("Segoe UI", 9))
         self.notiz.insert("1.0", rechnung["notiz"])
         self.notiz.pack(fill="x")
+        self.lohn = tk.BooleanVar(self, value=rechnung.get("lohnhinweis", True))
+        if not self.angebot:
+            ttk.Checkbutton(unten, text="Markierte Arbeitskosten ausweisen (§ 35a EStG)",
+                            variable=self.lohn, command=self.lohn_geaendert).pack(anchor="w", pady=(4, 0))
         self.summe = ttk.Label(unten, font=("Segoe UI", 10, "bold"))
         self.summe.pack(anchor="e", pady=8)
         self.speicherknoepfe = knoepfe(unten, ("Entwurf speichern", self.speichern),
@@ -219,7 +226,7 @@ class RechnungDialog(Dialog):
     def stand(self):
         offen = self.geaendert() or (self.index() is None and bool(self.p["text"].get().strip()))
         return (self.kunde.text.get(), self.vorlage.get(), [v.get() for v in self.v.values()],
-                self.texte(), [dict(p) for p in self.r["positionen"]], offen)
+                self.texte(), self.lohn.get(), [dict(p) for p in self.r["positionen"]], offen)
 
     def ins_bild_ruecken(self):
         """Beim ersten Öffnen nicht über den rechten oder unteren Bildschirmrand ragen."""
@@ -246,6 +253,13 @@ class RechnungDialog(Dialog):
         if self.r.get("storno_zu"):
             return self.r["kleinunternehmer"]
         return self.app.speicher.absender_und_vorlage(self.r)[0].get("kleinunternehmer", False)
+
+    def lohn_geaendert(self):
+        if self.lohn.get():
+            self.r.pop("lohnhinweis", None)
+        else:
+            self.r["lohnhinweis"] = False
+        self.vorschau.aktualisieren()
 
     def vorlage_gewaehlt(self, _=None):
         self.r["vorlage_id"] = self.vorlagen[self.vorlage.get()]
@@ -274,10 +288,12 @@ class RechnungDialog(Dialog):
         self.abwaehlen()
         for s in ("text", "preis", "einheit", "satz"):
             self.p[s].set(a[s])
+        self.p["arbeit"].set(a.get("arbeit", ""))
         self.p["menge"].set("1")
 
     def leeren(self):
-        for s, wert in (("text", ""), ("menge", "1"), ("preis", ""), ("einheit", "Stunde"), ("satz", "19")):
+        for s, wert in (("text", ""), ("menge", "1"), ("preis", ""), ("einheit", "Stunde"), ("satz", "19"),
+                        ("arbeit", "")):
             self.p[s].set(wert)
         self.artikelwahl.setzen(None)
         self.abwaehlen()
@@ -306,7 +322,7 @@ class RechnungDialog(Dialog):
         elif self.r["positionen"][i] is not self.geladen:  # Verschieben behält Getipptes
             self.geladen = self.r["positionen"][i]
             for s, v in self.p.items():
-                v.set(self.geladen[s])
+                v.set(self.geladen.get(s, ""))
         self.knopfzustand()
 
     def knopfzustand(self):
@@ -321,7 +337,7 @@ class RechnungDialog(Dialog):
     def geaendert(self):
         """Weichen die Eingabefelder von der gewählten Position ab?"""
         return self.geladen is not None and any(
-            v.get().strip() != self.geladen[s] for s, v in self.p.items())
+            v.get().strip() != self.geladen.get(s, "") for s, v in self.p.items())
 
     def verschieben(self, von, nach):
         positionen = self.r["positionen"]
@@ -360,6 +376,8 @@ class RechnungDialog(Dialog):
             raise kern.Fehler("Bitte eine Beschreibung eingeben.")
         kern.zahl(p["menge"])
         kern.zahl(p["preis"])
+        if not p["arbeit"]:
+            del p["arbeit"]
         return p
 
     def hinzu(self):

@@ -55,6 +55,8 @@ VORLAGE_STANDARD = {
     "logo_breite": "45", "kopf_adresse": True, "kopf_ausrichtung": "rechts",
     "absenderzeile": True, "angaben_position": "rechts", "tabellenstil": "linien",
     "spalte_pos": True, "titel": "Rechnung", "einleitung": "", "schlusstext": "",
+    "lohnhinweis": "Im Rechnungsbetrag sind Arbeitskosten von {lohn_brutto} enthalten "
+                   "(netto {lohn_netto}, darin {lohn_ust} USt).",
     "fusszeile": ["", "", ""], "fusslinie": True, "eigene_firma": False, "firma": {},
     "stil": "modern", "unterzeile": "", "leistungen": "",  # die letzten beiden: nur „klassisch“
     "bausteine": [],  # leer: automatische Anordnung; sonst Lage je Baustein in Millimetern
@@ -207,6 +209,29 @@ def berechne(rechnung, kleinunternehmer):
     steuer = sum((g["steuer"] for g in gruppen), Decimal(0))
     return {"positionen": positionen, "gruppen": gruppen, "netto": netto,
             "steuer": steuer, "brutto": netto + steuer}
+
+
+def arbeitskosten(rechnung, kleinunternehmer):
+    """Summen der als Arbeitskosten markierten Positionen (§ 35a EStG), sonst None."""
+    lohn = [p for p in rechnung["positionen"] if p.get("arbeit")]
+    if not lohn:
+        return None
+    s = berechne({"positionen": lohn}, kleinunternehmer)
+    return {"netto": s["netto"], "ust": s["steuer"], "brutto": s["brutto"]}
+
+
+def lohnhinweis(rechnung, vorlage):
+    """Der Hinweis zu den Arbeitskosten, leer wenn keiner auf die Rechnung gehört."""
+    ku = rechnung["kleinunternehmer"]
+    lohn = arbeitskosten(rechnung, ku)
+    if not lohn or rechnung.get("art") == "angebot" or not rechnung.get("lohnhinweis", True):
+        return ""
+    text = vorlage.get("lohnhinweis", VORLAGE_STANDARD["lohnhinweis"])
+    if ku and text == VORLAGE_STANDARD["lohnhinweis"]:  # ohne Umsatzsteuer gibt es nichts aufzuteilen
+        text = "Im Rechnungsbetrag sind Arbeitskosten von {lohn_brutto} enthalten."
+    for name, wert in lohn.items():
+        text = text.replace(f"{{lohn_{name}}}", euro(wert))
+    return text.strip()
 
 
 def iban_gueltig(text):
@@ -778,7 +803,9 @@ def duplikat(original):
     neu = (neues_angebot if original.get("art") == "angebot" else neue_rechnung)(original["kunde_id"])
     for feld in ("betreff", "freitext", "notiz", "vorlage_id"):
         neu[feld] = original.get(feld, neu[feld])
-    neu["positionen"] = [{k: p[k] for k in ("text", "menge", "preis", "einheit", "satz")}
+    if "lohnhinweis" in original:
+        neu["lohnhinweis"] = original["lohnhinweis"]
+    neu["positionen"] = [{k: p[k] for k in ("text", "menge", "preis", "einheit", "satz", "arbeit") if k in p}
                          for p in original["positionen"]]
     if not original["faellig"]:
         neu["faellig"] = ""
@@ -832,6 +859,8 @@ def storno_entwurf(original):
     r["storno_zu"] = {"nummer": original["nummer"], "datum": original["datum"],
                       "firma": original.get("firma"), "vorlage": original.get("vorlage")}
     r["vorlage_id"] = original.get("vorlage_id")
+    if "lohnhinweis" in original:
+        r["lohnhinweis"] = original["lohnhinweis"]
     r["kleinunternehmer"] = original["kleinunternehmer"]
     r["notiz"] = f"Storno der Rechnung {original['nummer']} vom {original['datum']}."
     return r

@@ -156,6 +156,32 @@ class Test(unittest.TestCase):
         sid = self.sp.rechnung_speichern(kern.storno_entwurf(fest))
         erechnung.festschreiben(self.sp, sid)
 
+    def test_arbeitskosten_bei_gemischten_steuersaetzen(self):
+        lohn = [{**position("Montage", "2", "100", "19"), "arbeit": "1"},
+                {**position("Anfahrt", "1", "50", "7"), "arbeit": "1"}]
+        self.assertEqual(kern.arbeitskosten({"positionen": lohn + [position("Holz")]}, False),
+                         {"netto": Decimal("250.00"), "ust": Decimal("41.50"), "brutto": Decimal("291.50")})
+        self.assertEqual(kern.arbeitskosten({"positionen": lohn}, True)["brutto"], Decimal("250.00"))
+        rid, nr, ordner = self.lauf(lohn + [position("Holz", "1", "10", "19")])
+        hinweis = "Arbeitskosten von 291,50 € enthalten (netto 250,00 €, darin 41,50 € USt)"
+        self.assertIn(hinweis, (ordner / f"{nr}_XRechnung.xml").read_text("utf-8"))
+        text = PdfReader(ordner / f"{nr}_ZUGFeRD.pdf").pages[0].extract_text()
+        self.assertIn("291,50 € enthalten", " ".join(text.split()))
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
+        snr, _ = erechnung.festschreiben(self.sp, sid)
+        xml = (self.sp.archiv / snr / f"{snr}_XRechnung.xml").read_text("utf-8")
+        self.assertIn("Arbeitskosten von -291,50 €", xml)
+        self.assertEqual(kern.duplikat(self.sp.rechnung(rid))["positionen"][0]["arbeit"], "1")
+
+    def test_arbeitskosten_nur_wenn_markiert_und_gewuenscht(self):
+        r = {"kleinunternehmer": False, "positionen": [position()]}
+        self.assertEqual(kern.lohnhinweis(r, kern.VORLAGE_STANDARD), "")
+        r["positionen"][0]["arbeit"] = "1"
+        self.assertIn("USt", kern.lohnhinweis(r, kern.VORLAGE_STANDARD))
+        self.assertEqual(kern.lohnhinweis({**r, "lohnhinweis": False}, kern.VORLAGE_STANDARD), "")
+        self.assertNotIn("USt", kern.lohnhinweis({**r, "kleinunternehmer": True}, kern.VORLAGE_STANDARD))
+        self.assertEqual(kern.lohnhinweis(r, {"lohnhinweis": "Lohn {lohn_netto}"}), "Lohn 2.500,00 €")
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))

@@ -26,15 +26,21 @@ class ArtikelDialog(Dialog):
             else:
                 feld = ttk.Entry(self.rahmen, textvariable=self.v[s], width=44)
             feld.grid(row=i, column=1, sticky="w", pady=2)
+        self.arbeit = tk.StringVar(value=artikel.get("arbeit", ""))
+        ttk.Checkbutton(self.rahmen, text="Arbeitskosten (Lohn, Fahrt, Maschinen; kein Material)",
+                        variable=self.arbeit, onvalue="1", offvalue="").grid(
+            row=len(felder), column=1, sticky="w", pady=2)
         ttk.Button(self.rahmen, text="Speichern", command=self.speichern).grid(
-            row=len(felder), column=1, sticky="e", pady=(10, 0))
+            row=len(felder) + 1, column=1, sticky="e", pady=(10, 0))
         self.stand_merken()
 
     def stand(self):
-        return [v.get() for v in self.v.values()]
+        return [v.get() for v in self.v.values()], self.arbeit.get()
 
     def speichern(self):
         a = {s: v.get().strip() for s, v in self.v.items()}
+        if self.arbeit.get():
+            a["arbeit"] = "1"
         if self.artikel.get("id"):
             a["id"] = self.artikel["id"]
         self.app.speicher.artikel_speichern(a)

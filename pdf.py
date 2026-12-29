@@ -9,7 +9,7 @@ from fpdf.enums import TableBordersLayout
 from fpdf.fonts import FontFace
 from PIL import Image
 
-from kern import KU_HINWEIS, LAENDER, RC_HINWEIS, Fehler, berechne, euro, telefon
+from kern import KU_HINWEIS, LAENDER, RC_HINWEIS, Fehler, berechne, euro, lohnhinweis, telefon
 
 SCHRIFTEN = {"Arial": ("arial.ttf", "arialbd.ttf"), "Calibri": ("calibri.ttf", "calibrib.ttf"),
              "Segoe UI": ("segoeui.ttf", "segoeuib.ttf"), "Verdana": ("verdana.ttf", "verdanab.ttf"),
@@ -466,6 +466,9 @@ def _schluss(pdf, text, rechnung, firma, v, s, ersetze):
             text(f"USt gesamt: {euro(s['steuer'])}", align="R")
     text(f"Gesamtbetrag: {betrag}", 7, "B", gr + 2, "R")
     pdf.ln(5)
+    if hinweis := lohnhinweis(rechnung, v):
+        text(hinweis)
+        pdf.ln(3)
     if ku:
         text(KU_HINWEIS + ".")
     elif any(g["satz"] == 0 for g in s["gruppen"]):
@@ -563,6 +566,9 @@ def _fluss_klassisch(pdf, text, rechnung, v, s, betreff, einleitung, schlusstext
         text(f"Enthaltene MwSt. gesamt: {euro(s['steuer'])}", groesse=klein, align="R")
 
     pdf.ln(h * 1.5)
+    if hinweis := lohnhinweis(rechnung, v):
+        text(hinweis)
+        pdf.ln(h)
     if ku:
         text(KU_HINWEIS + ".")
     elif any(g["satz"] == 0 for g in s["gruppen"]):

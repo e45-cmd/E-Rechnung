@@ -115,10 +115,12 @@ class VorlageDialog(Dialog):
         zeile(texte, "Unterzeile (klassisch)", ttk.Entry(texte, textvariable=self.neu("unterzeile"), width=40))
         self.felder = {}
         for schluessel, titel in (("leistungen", "Leistungsangebot\nim Kopf (klassisch)"),
-                                  ("einleitung", "Einleitung"), ("schlusstext", "Schlusstext")):
+                                  ("einleitung", "Einleitung"), ("schlusstext", "Schlusstext"),
+                                  ("lohnhinweis", "Arbeitskosten-\nHinweis (§ 35a)")):
             self.felder[schluessel] = self.textfeld(texte, v[schluessel], 56, 4)
             zeile(texte, titel, self.felder[schluessel])
-        ttk.Label(texte, text="Platzhalter: {nummer} {datum} {faellig} {betrag} {kunde}").grid(
+        ttk.Label(texte, text="Platzhalter: {nummer} {datum} {faellig} {betrag} {kunde}\n"
+                  "im Arbeitskosten-Hinweis: {lohn_netto} {lohn_ust} {lohn_brutto}").grid(
             row=z, column=1, sticky="w")
 
         ttk.Label(fuss, text="Bis zu drei Spalten. Bleiben alle leer, wird die Fußzeile aus den "

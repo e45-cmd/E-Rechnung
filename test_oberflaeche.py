@@ -187,6 +187,20 @@ class Oberflaeche(unittest.TestCase):
         with self.assertRaises(kern.Fehler):  # eigenes Datum, aber keines angegeben
             d.speichern()
 
+    def test_arbeitskosten_je_position_und_rechnung(self):
+        d = self.entwurf()
+        d.p["text"].set("Montage")
+        d.p["preis"].set("100")
+        d.p["arbeit"].set("1")
+        d.hinzu()
+        self.assertEqual(d.r["positionen"][0]["arbeit"], "1")
+        self.lauf(1.0)
+        self.assertIn("Arbeitskosten", PdfReader(io.BytesIO(d.vorschau.daten)).pages[0].extract_text())
+        d.lohn.set(False)
+        d.lohn_geaendert()
+        d.speichern()
+        self.assertIs(self.sp.rechnung(d.r["id"])["lohnhinweis"], False)
+
     def test_vorschau_folgt_den_eingaben(self):
         d = self.entwurf()
         d.p["text"].set("Neue Leistung")

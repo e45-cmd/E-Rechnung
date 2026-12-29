@@ -9,7 +9,7 @@ import facturx
 from lxml import etree
 
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
-                  datum, euro, pruefe, pruefe_storno, telefon)
+                  datum, euro, lohnhinweis, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf, platzhalter
 from regelwerk import Regelwerk
 
@@ -76,7 +76,7 @@ def _partei(eltern, name, daten, verkaeufer):
         _e(_e(p, "ram:SpecifiedTaxRegistration"), "ram:ID", steuernr, schemeID="FC")
 
 
-def baue_xml(rechnung, firma, kunde, art):
+def baue_xml(rechnung, firma, kunde, art, vorlage=VORLAGE_STANDARD):
     ku = rechnung["kleinunternehmer"]
     s = berechne(rechnung, ku)
 
@@ -101,6 +101,8 @@ def baue_xml(rechnung, firma, kunde, art):
             inhalt = platzhalter(inhalt, rechnung, kunde, euro(s["brutto"]))
         if inhalt:
             _e(_e(doc, "ram:IncludedNote"), "ram:Content", inhalt)
+    if hinweis := lohnhinweis(rechnung, vorlage):
+        _e(_e(doc, "ram:IncludedNote"), "ram:Content", hinweis)
 
     tx = _e(wurzel, "rsm:SupplyChainTradeTransaction")
     for nr, p in enumerate(s["positionen"], 1):
@@ -229,8 +231,8 @@ def pruefe_xml(xml, art):
 def erzeuge(rechnung, firma, kunde, vorlage=VORLAGE_STANDARD):
     """Erzeugt und prüft beide Formate. Gibt {Dateiname: Inhalt} und Hinweise zurück."""
     pruefe(rechnung, firma, kunde)
-    xr = baue_xml(rechnung, firma, kunde, "xrechnung")
-    zf = baue_xml(rechnung, firma, kunde, "zugferd")
+    xr = baue_xml(rechnung, firma, kunde, "xrechnung", vorlage)
+    zf = baue_xml(rechnung, firma, kunde, "zugferd", vorlage)
     hinweise = pruefe_xml(xr, "xrechnung") + pruefe_xml(zf, "zugferd")
     pdf = facturx.generate_from_binary(
         baue_pdf(rechnung, firma, kunde, vorlage), zf, flavor="factur-x", level="en16931",

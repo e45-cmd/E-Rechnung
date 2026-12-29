@@ -16,6 +16,8 @@ Werbung.
 - **Eigene Vorlagen** mit Logo, Texten und Fußzeile; Bausteine per Maus anordnen
 - **Zahlungsziel** 7, 14, 30 Tage, eigenes Datum oder ohne Zahlungsziel („Zahlbar ohne Abzug.“);
   der Platzhalter `{faellig}` zeigt dann „–“
+- **Arbeitskosten (§ 35a EStG)**: Positionen oder Artikel als Lohn-, Fahrt- oder Maschinenkosten
+  markieren; die Rechnung weist Netto, USt und Brutto davon aus
 - **Zahlungen vermerken** und offene oder überfällige Beträge sehen
 - **Fremde E-Rechnungen prüfen** (ZUGFeRD/Factur-X, CII- und UBL-XML)
 - **Sicherung** als ZIP-Datei mit Wiederherstellung
