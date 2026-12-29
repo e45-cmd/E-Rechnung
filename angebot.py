@@ -54,6 +54,7 @@ def erstellen(speicher, aid):
     a.update(firma=firma, kunde=kunde, vorlage={k: v for k, v in vorlage.items() if k != "id"})
     daten = json.dumps({x: y for x, y in a.items() if x not in ("id", "nummer")})
     with speicher.db:
+        speicher.protokollieren("Angebot erstellt", "Angebot", a["nummer"])
         speicher.db.execute("UPDATE angebote SET nummer=?, j=? WHERE id=?", (a["nummer"], daten, aid))
     return a["nummer"]
 

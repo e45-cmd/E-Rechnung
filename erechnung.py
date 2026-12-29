@@ -273,6 +273,11 @@ def festschreiben(speicher, rid):
     r.update(firma=firma, kunde=kunde, vorlage={k: v for k, v in vorlage.items() if k != "id"})
     daten = json.dumps({x: y for x, y in r.items() if x not in ("id", "nummer")})
     with speicher.db:
+        storno = r.get("storno_zu")
+        if storno:
+            speicher.protokollieren("storniert", "Rechnung", storno["nummer"], f"Storno {r['nummer']}")
+        else:
+            speicher.protokollieren("festgeschrieben", "Rechnung", r["nummer"])
         speicher.db.execute("UPDATE rechnungen SET nummer=?, j=? WHERE id=?",
                             (r["nummer"], daten, rid))
     return r["nummer"], hinweise

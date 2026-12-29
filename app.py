@@ -19,6 +19,7 @@ from dialoge import (Dialog, Textfeld, doppelklick, formular, knoepfe, kontextme
                      nach_auswahl, tabelle)
 from einstellungsreiter import einstellungen_reiter
 from info import info_reiter
+from protokollreiter import protokoll_reiter
 from auswahlfeld import Auswahlfeld
 from pruefreiter import pruef_reiter
 from speicherort import beim_start_oeffnen, speicherort_reiter
@@ -447,7 +448,9 @@ class App(tk.Tk):
         self.pruefer = []  # schalten die Knöpfe passend zur Auswahl
         buch = ttk.Notebook(self)
         buch.pack(fill="both", expand=True)
-        r, an, k, ar, vl, f, pr, so, ei, i = (ttk.Frame(buch, padding=12) for _ in range(10))
+        # Manche Aktionen (Vorlagen, Sicherung) befüllen nicht alles neu
+        buch.bind("<<NotebookTabChanged>>", lambda _: hasattr(self, "protokoll_laden") and self.protokoll_laden())
+        r, an, k, ar, vl, f, pr, so, ei, pk, i = (ttk.Frame(buch, padding=12) for _ in range(11))
         buch.add(r, text="Rechnungen")
         buch.add(an, text="Angebote")
         buch.add(k, text="Kunden")
@@ -457,12 +460,14 @@ class App(tk.Tk):
         buch.add(pr, text="Prüfen")
         buch.add(so, text="Speicherorte")
         buch.add(ei, text="Einstellungen")
+        buch.add(pk, text="Protokoll")
         buch.add(i, text="Info")
         self.vtab = vorlagen_reiter(self, vl)
         self.atab = artikel_reiter(self, ar)
         pruef_reiter(self, pr)
         self.speicherorte_zeigen = speicherort_reiter(self, so)
         info_reiter(self, i)
+        self.protokoll_laden = protokoll_reiter(self, pk)
         self.einstellungen_laden = einstellungen_reiter(self, ei)
         self.angebote_laden = angebote_reiter(self, an, RechnungDialog)
 
@@ -588,6 +593,7 @@ class App(tk.Tk):
             tab.selection_set([z for z in zeilen if tab.exists(z)])
         for pruefen in self.pruefer:
             pruefen()
+        self.protokoll_laden()
 
     def rechnung_erlaubt(self):
         a = self.rtab.selection()

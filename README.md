@@ -17,6 +17,7 @@ Werbung.
 - **Zahlungen vermerken** und offene oder überfällige Beträge sehen
 - **Fremde E-Rechnungen prüfen** (ZUGFeRD/Factur-X, CII- und UBL-XML)
 - **Sicherung** als ZIP-Datei mit Wiederherstellung
+- **Änderungsprotokoll** mit Suche und CSV-Export; Eingriffe in die Einträge fallen auf
 
 ## Installieren und starten
 

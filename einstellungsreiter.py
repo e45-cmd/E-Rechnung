@@ -82,7 +82,10 @@ def einstellungen_reiter(app, eltern):
         sicherung.wiederherstellen(datei, ziel)
         archiv = Path(ziel) / "archiv"
         kern.orte_speichern(ziel, archiv)
-        app.speicher_wechseln(kern.Speicher(ziel, archiv))
+        neu = kern.Speicher(ziel, archiv)
+        with neu.db:  # im wiederhergestellten Stand: mit dem arbeitet das Programm weiter
+            neu.protokollieren("Sicherung wiederhergestellt", "Sicherung", Path(datei).name, f"nach {ziel}")
+        app.speicher_wechseln(neu)
         messagebox.showinfo("Wiederhergestellt", f"Die Daten liegen jetzt in:\n{ziel}")
 
     knoepfe(rahmen, ("Jetzt sichern…", jetzt_sichern), ("Wiederherstellen…", zurueckholen)).pack(anchor="w")

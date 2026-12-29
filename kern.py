@@ -9,6 +9,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
+import protokoll
+
 BASIS = Path(__file__).resolve().parent
 
 
@@ -373,6 +375,10 @@ def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN):
         finally:
             kopie.close()
     neu = Speicher(ordner, archiv)
+    if (neu.ordner.resolve(), neu.archiv.resolve()) != (speicher.ordner.resolve(), speicher.archiv.resolve()):
+        with neu.db:
+            neu.protokollieren("Speicherorte geändert", "Einstellung", "Speicherorte",
+                               f"Daten: {ordner}; Rechnungen: {archiv}")
     orte_speichern(ordner, archiv, datei)
     return neu
 
@@ -386,7 +392,7 @@ class Speicher:
         self.ordner.mkdir(parents=True, exist_ok=True)
         self.archiv.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.ordner / "daten.db")
-        self.db.executescript("""
+        self.db.executescript(protokoll.TABELLE + """
             CREATE TABLE IF NOT EXISTS firma(id INTEGER PRIMARY KEY, j TEXT);
             CREATE TABLE IF NOT EXISTS kunden(id INTEGER PRIMARY KEY, j TEXT);
             CREATE TABLE IF NOT EXISTS rechnungen(
@@ -402,8 +408,15 @@ class Speicher:
         r = self.db.execute("SELECT j FROM einstellungen WHERE name=?", (name,)).fetchone()
         return json.loads(r[0]) if r else vorgabe
 
+    def protokollieren(self, aktion, art, objekt="", text=""):
+        """Nur innerhalb von „with self.db“ aufrufen: Änderung und Eintrag gelten gemeinsam."""
+        protokoll.eintragen(self.db, aktion, art, objekt, text)
+
     def einstellung_speichern(self, name, wert):
         with self.db:
+            if name == "nummernkreis" and wert != self.einstellung(name):
+                self.protokollieren("Nummernkreis geändert", "Einstellung", "Rechnungsnummern",
+                                    f"Format {wert.get('format')}, mindestens {wert.get('start')}")
             self.db.execute("INSERT OR REPLACE INTO einstellungen VALUES(?,?)", (name, json.dumps(wert)))
 
     def firma(self):
@@ -412,6 +425,8 @@ class Speicher:
 
     def firma_speichern(self, f):
         with self.db:
+            if f != self.firma():
+                self.protokollieren("Firmendaten geändert", "Stammdaten", "Meine Firma", f.get("name", ""))
             self.db.execute("INSERT OR REPLACE INTO firma VALUES(1,?)", (json.dumps(f),))
 
     def vorlagen(self):
@@ -429,7 +444,11 @@ class Speicher:
 
     def vorlage_speichern(self, v):
         daten = {x: y for x, y in v.items() if x != "id"}
+        bisher = next((a for a in self.vorlagen() if a["id"] == v.get("id")), None)
         with self.db:
+            if bisher != {**VORLAGE_STANDARD, **v}:
+                self.protokollieren("Vorlage geändert" if v.get("id") else "Vorlage angelegt",
+                                    "Vorlage", daten["name"])
             if daten["standard"]:
                 for andere in self.vorlagen():
                     if andere["id"] != v.get("id") and andere["standard"]:
@@ -442,7 +461,10 @@ class Speicher:
             return self.db.execute("INSERT INTO vorlagen(j) VALUES(?)", (json.dumps(daten),)).lastrowid
 
     def vorlage_loeschen(self, vid):
+        namen = [v["name"] for v in self.vorlagen() if v["id"] == vid]
         with self.db:
+            for name in namen:
+                self.protokollieren("Vorlage gelöscht", "Vorlage", name)
             self.db.execute("DELETE FROM vorlagen WHERE id=?", (vid,))
 
     def absender_und_vorlage(self, rechnung):
@@ -465,14 +487,21 @@ class Speicher:
         if preis < 0 or -preis.as_tuple().exponent > 4:
             raise Fehler("Der Preis darf nicht negativ sein und höchstens 4 Nachkommastellen haben.")
         daten = json.dumps({x: y for x, y in a.items() if x != "id"})
+        bisher = next((x for x in self.artikel() if x["id"] == a.get("id")), None)
         with self.db:
+            if bisher != a:
+                self.protokollieren("Artikel geändert" if a.get("id") else "Artikel angelegt",
+                                    "Artikel", a.get("nummer") or einzeilig(a["text"]))
             if a.get("id"):
                 self.db.execute("UPDATE artikel SET j=? WHERE id=?", (daten, a["id"]))
                 return a["id"]
             return self.db.execute("INSERT INTO artikel(j) VALUES(?)", (daten,)).lastrowid
 
     def artikel_loeschen(self, aid):
+        weg = [a for a in self.artikel() if a["id"] == aid]
         with self.db:
+            for a in weg:
+                self.protokollieren("Artikel gelöscht", "Artikel", a.get("nummer") or einzeilig(a["text"]))
             self.db.execute("DELETE FROM artikel WHERE id=?", (aid,))
 
     def kunden(self):
@@ -499,12 +528,18 @@ class Speicher:
                                 "schlusstext": "Vielen Dank, {kunde}!"})
         for a in BEISPIEL_ARTIKEL:
             self.artikel_speichern(dict(a))
+        with self.db:  # die Beispiele sind keine Änderung des Nutzers
+            self.db.execute("DELETE FROM protokoll")
+            self.db.execute("DELETE FROM einstellungen WHERE name='protokollstand'")
+            self.db.execute("DELETE FROM sqlite_sequence WHERE name='protokoll'")
 
     def kunde_loeschen(self, kid):
         if any(r["kunde_id"] == kid for r in self.rechnungen() + self.angebote()):
             raise Fehler("Zu diesem Kunden gibt es Rechnungen, Angebote oder Entwürfe. "
                          "Er kann nicht gelöscht werden.")
+        name = self.kunde(kid)["name"]
         with self.db:
+            self.protokollieren("Kunde gelöscht", "Kunde", name)
             self.db.execute("DELETE FROM kunden WHERE id=?", (kid,))
 
     def kunde_speichern(self, k):
@@ -515,7 +550,11 @@ class Speicher:
                     raise Fehler(f"Die Kundennummer {k['referenz'].strip()} ist schon vergeben "
                                  f"an „{andere['name']}“.")
         daten = json.dumps({x: y for x, y in k.items() if x != "id"})
+        bisher = next((a for a in self.kunden() if a["id"] == k.get("id")), None)
         with self.db:
+            if bisher != k:
+                self.protokollieren("Kunde geändert" if k.get("id") else "Kunde angelegt",
+                                    "Kunde", k.get("name", ""))
             if k.get("id"):
                 self.db.execute("UPDATE kunden SET j=? WHERE id=?", (daten, k["id"]))
                 return k["id"]
@@ -536,14 +575,23 @@ class Speicher:
         if r.get("id") and self.rechnung(r["id"])["nummer"]:
             raise Fehler("Festgeschriebene Rechnungen können nicht geändert werden.")
         daten = json.dumps({x: y for x, y in r.items() if x not in ("id", "nummer")})
+        bisher = r.get("id") and self.db.execute("SELECT j FROM rechnungen WHERE id=?", (r["id"],)).fetchone()[0]
         with self.db:
-            if r.get("id"):
-                self.db.execute("UPDATE rechnungen SET j=? WHERE id=?", (daten, r["id"]))
-                return r["id"]
-            return self.db.execute("INSERT INTO rechnungen(j) VALUES(?)", (daten,)).lastrowid
+            nummer = r.get("id")
+            if nummer:
+                self.db.execute("UPDATE rechnungen SET j=? WHERE id=?", (daten, nummer))
+                if json.loads(bisher) == json.loads(daten):
+                    return nummer
+            else:
+                nummer = self.db.execute("INSERT INTO rechnungen(j) VALUES(?)", (daten,)).lastrowid
+            self.protokollieren("Entwurf geändert" if r.get("id") else "Entwurf angelegt",
+                                "Rechnung", f"Entwurf {nummer}", f"Datum {r.get('datum', '')}")
+            return nummer
 
     def entwurf_loeschen(self, rid):
         with self.db:
+            if self.db.execute("SELECT 1 FROM rechnungen WHERE id=? AND nummer IS NULL", (rid,)).fetchone():
+                self.protokollieren("Entwurf gelöscht", "Rechnung", f"Entwurf {rid}")
             self.db.execute("DELETE FROM rechnungen WHERE id=? AND nummer IS NULL", (rid,))
 
     def zahlungen(self):
@@ -557,7 +605,11 @@ class Speicher:
         if bezahlt_am and (not r["nummer"] or r.get("storno_zu")
                            or r["nummer"] in stornierte_nummern(self.rechnungen())):
             raise Fehler("Nur festgeschriebene, nicht stornierte Rechnungen können bezahlt werden.")
+        bisher = self.zahlungen().get(rid)
         with self.db:
+            if (bezahlt_am or None) != bisher:
+                self.protokollieren("Zahlung vermerkt" if bezahlt_am else "Zahlung zurückgenommen",
+                                    "Rechnung", r["nummer"], f"bezahlt am {bezahlt_am or bisher}")
             if bezahlt_am:
                 datum(bezahlt_am)
                 self.db.execute("INSERT OR REPLACE INTO zahlungen VALUES(?,?)", (rid, bezahlt_am))
@@ -578,14 +630,23 @@ class Speicher:
         if a.get("id") and self.angebot(a["id"])["nummer"]:
             raise Fehler("Erstellte Angebote können nicht geändert werden. Bitte duplizieren.")
         daten = json.dumps({x: y for x, y in a.items() if x not in ("id", "nummer")})
+        bisher = a.get("id") and self.db.execute("SELECT j FROM angebote WHERE id=?", (a["id"],)).fetchone()[0]
         with self.db:
-            if a.get("id"):
-                self.db.execute("UPDATE angebote SET j=? WHERE id=?", (daten, a["id"]))
-                return a["id"]
-            return self.db.execute("INSERT INTO angebote(j) VALUES(?)", (daten,)).lastrowid
+            nummer = a.get("id")
+            if nummer:
+                self.db.execute("UPDATE angebote SET j=? WHERE id=?", (daten, nummer))
+                if json.loads(bisher) == json.loads(daten):
+                    return nummer
+            else:
+                nummer = self.db.execute("INSERT INTO angebote(j) VALUES(?)", (daten,)).lastrowid
+            self.protokollieren("Entwurf geändert" if a.get("id") else "Entwurf angelegt",
+                                "Angebot", f"Entwurf {nummer}", f"Datum {a.get('datum', '')}")
+            return nummer
 
     def angebot_loeschen(self, aid):
         with self.db:
+            if self.db.execute("SELECT 1 FROM angebote WHERE id=? AND nummer IS NULL", (aid,)).fetchone():
+                self.protokollieren("Entwurf gelöscht", "Angebot", f"Entwurf {aid}")
             self.db.execute("DELETE FROM angebote WHERE id=? AND nummer IS NULL", (aid,))
 
     def naechste_angebotsnummer(self, jahr):

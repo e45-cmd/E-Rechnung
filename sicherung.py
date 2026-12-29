@@ -46,6 +46,8 @@ def sichern(speicher, ziel, zeitpunkt=None):
         raise Fehler(f"Die Sicherung konnte nicht geschrieben werden:\n{e}")
     finally:
         halb.unlink(missing_ok=True)
+    with speicher.db:
+        speicher.protokollieren("Sicherung erstellt", "Sicherung", datei.name, f"nach {ziel}")
     speicher.einstellung_speichern("sicherung", {"datum": zeitpunkt.date().isoformat(),
                                                  "ordner": str(ziel)})
     return datei

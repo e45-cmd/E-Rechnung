@@ -2,6 +2,12 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.1.0 – noch nicht veröffentlicht
+
+- Reiter **Protokoll**: hält fest, wer wann was angelegt, geändert, gelöscht, festgeschrieben,
+  storniert, bezahlt oder gesichert hat; mit Suche und CSV-Export. Nachträgliche Eingriffe in die
+  Einträge werden gemeldet
+
 ## 1.0.3 – 29.12.2026
 
 - Das Programm startet auch dort wieder, wo Smart App Control die bisherige Prüfbibliothek blockiert:

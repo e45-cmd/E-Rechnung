@@ -14,9 +14,12 @@ from unittest import mock
 import facturx
 from pypdf import PdfReader, PdfWriter
 
+import angebot
 import erechnung
 import kern
+import protokoll
 import pruefung
+import sicherung
 
 FIRMA = {"name": "Muster & Söhne GmbH", "strasse": "Hauptstr. 1", "plz": "10115", "ort": "Berlin",
          "ustid": "DE123456789", "steuernr": "", "kontakt": "Erika Muster",
@@ -53,6 +56,85 @@ class Test(unittest.TestCase):
         if hinweise:
             print("\nHinweise:", hinweise)
         return rid, nr, self.sp.ordner / "archiv" / nr
+
+    def test_protokoll_je_aktion_genau_ein_eintrag(self):
+        def neu(tun):
+            vorher = len(protokoll.eintraege(self.sp.db))
+            ergebnis = tun()
+            liste = protokoll.eintraege(self.sp.db)
+            return [z[2] for z in liste[:len(liste) - vorher]], ergebnis
+
+        sp = self.sp
+        self.assertEqual(neu(lambda: sp.firma_speichern(FIRMA))[0], ["Firmendaten geändert"])
+        self.assertEqual(neu(lambda: sp.firma_speichern(FIRMA))[0], [])  # nichts geändert
+        aktionen, kid = neu(lambda: sp.kunde_speichern(dict(KUNDE)))
+        self.assertEqual(aktionen, ["Kunde angelegt"])
+        r = kern.neue_rechnung(kid)
+        r["positionen"] = [position()]
+        aktionen, rid = neu(lambda: sp.rechnung_speichern(r))
+        self.assertEqual(aktionen, ["Entwurf angelegt"])
+        self.assertEqual(neu(lambda: sp.rechnung_speichern(sp.rechnung(rid)))[0], [])
+        self.assertEqual(neu(lambda: sp.rechnung_speichern({**sp.rechnung(rid), "betreff": "x"}))[0],
+                         ["Entwurf geändert"])
+        aktionen, (nr, _) = neu(lambda: erechnung.festschreiben(sp, rid))
+        self.assertEqual(aktionen, ["festgeschrieben"])
+        self.assertEqual(neu(lambda: sp.zahlung_speichern(rid, "02.01.2026"))[0], ["Zahlung vermerkt"])
+        self.assertEqual(neu(lambda: sp.zahlung_speichern(rid, None))[0], ["Zahlung zurückgenommen"])
+        sid = sp.rechnung_speichern(kern.storno_entwurf(sp.rechnung(rid)))
+        self.assertEqual(neu(lambda: erechnung.festschreiben(sp, sid))[0], ["storniert"])
+        a = kern.neues_angebot(kid)
+        a["positionen"] = [position()]
+        aktionen, aid = neu(lambda: sp.angebot_speichern(a))
+        self.assertEqual(aktionen, ["Entwurf angelegt"])
+        self.assertEqual(neu(lambda: angebot.erstellen(sp, aid))[0], ["Angebot erstellt"])
+        a.pop("id", None)
+        aid = sp.angebot_speichern(dict(a))
+        self.assertEqual(neu(lambda: sp.angebot_loeschen(aid))[0], ["Entwurf gelöscht"])
+        r.pop("id", None)
+        rid = sp.rechnung_speichern(dict(r))
+        self.assertEqual(neu(lambda: sp.entwurf_loeschen(rid))[0], ["Entwurf gelöscht"])
+        aktionen, vid = neu(lambda: sp.vorlage_speichern(dict(kern.VORLAGE_STANDARD)))
+        self.assertEqual(aktionen, ["Vorlage angelegt"])
+        self.assertEqual(neu(lambda: sp.vorlage_loeschen(vid))[0], ["Vorlage gelöscht"])
+        art = {"nummer": "A-1", "text": "x", "einheit": "Stunde", "preis": "1", "satz": "19"}
+        aktionen, aid = neu(lambda: sp.artikel_speichern(art))
+        self.assertEqual(aktionen, ["Artikel angelegt"])
+        self.assertEqual(neu(lambda: sp.artikel_loeschen(aid))[0], ["Artikel gelöscht"])
+        other = sp.kunde_speichern({**KUNDE, "name": "Weg AG", "referenz": "K-9"})
+        self.assertEqual(neu(lambda: sp.kunde_loeschen(other))[0], ["Kunde gelöscht"])
+        self.assertEqual(neu(lambda: sp.einstellung_speichern("nummernkreis", {"format": "R-{NNNN}", "start": 1}))[0],
+                         ["Nummernkreis geändert"])
+        ziel = self.ordner / "sicher"
+        ziel.mkdir()
+        self.assertEqual(neu(lambda: sicherung.sichern(sp, ziel))[0], ["Sicherung erstellt"])
+        self.assertIsNone(protokoll.pruefen(sp.db))
+        csv = self.ordner / "p.csv"
+        protokoll.als_csv(sp.db, csv, "storniert")
+        self.assertEqual(len(csv.read_text("utf-8-sig").splitlines()), 2)
+
+    def test_protokoll_bei_wechsel_der_speicherorte(self):
+        neu = kern.umziehen(self.sp, self.ordner / "neu", self.ordner / "neu" / "archiv",
+                            self.ordner / "einstellungen.json")
+        self.assertEqual([z[2] for z in protokoll.eintraege(neu.db)], ["Speicherorte geändert"])
+        neu.db.close()
+
+    def test_protokoll_meldet_eingriffe(self):
+        for name in "abc":
+            self.sp.kunde_speichern({**KUNDE, "name": name, "referenz": name})
+        db = self.sp.db
+        self.assertIsNone(protokoll.pruefen(db))
+        for eingriff, meldung in (("UPDATE protokoll SET objekt='z' WHERE id=2", "verändert"),
+                                  ("DELETE FROM protokoll WHERE id=2", "fehlt"),
+                                  ("DELETE FROM protokoll WHERE id=3", "Ende")):
+            db.execute(eingriff)
+            self.assertIn(meldung, protokoll.pruefen(db))
+            db.rollback()
+
+    def test_protokoll_bleibt_bei_beispieldaten_leer(self):
+        self.sp.beispieldaten()
+        self.assertEqual(protokoll.eintraege(self.sp.db), [])
+        self.sp.kunde_speichern(dict(KUNDE))
+        self.assertIsNone(protokoll.pruefen(self.sp.db))
 
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))

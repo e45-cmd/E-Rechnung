@@ -25,11 +25,13 @@ Diese Regeln gehen jedem Wunsch nach Tempo oder Komfort vor.
 
 | Schicht | Dateien | Darf |
 |---|---|---|
-| Fachlogik | `kern.py` (Daten, Prüfung, Rechnen), `erechnung.py` (XML, Festschreiben), `pdf.py`, `pruefung.py`, `regelwerk.py` (Prüfregeln auswerten), `angebot.py`, `sicherung.py`, `update.py` | **kein** tkinter importieren |
+| Fachlogik | `kern.py` (Daten, Prüfung, Rechnen), `erechnung.py` (XML, Festschreiben), `pdf.py`, `pruefung.py`, `regelwerk.py` (Prüfregeln auswerten), `protokoll.py`, `angebot.py`, `sicherung.py`, `update.py` | **kein** tkinter importieren |
 | Gemeinsame Bausteine der Oberfläche | `dialoge.py`, `auswahlfeld.py`, `datumsfeld.py`, `vorschau.py`, `fensterlage.py` | keine Fachregeln enthalten |
-| Reiter und Dialoge | `app.py`, `artikel.py`, `vorlagen.py`, `pruefreiter.py`, `speicherort.py`, `baukasten.py`, `angebotsreiter.py`, `einstellungsreiter.py`, `info.py` | Fachlogik aufrufen, nicht nachbauen |
+| Reiter und Dialoge | `app.py`, `artikel.py`, `vorlagen.py`, `pruefreiter.py`, `speicherort.py`, `baukasten.py`, `angebotsreiter.py`, `einstellungsreiter.py`, `protokollreiter.py`, `info.py` | Fachlogik aufrufen, nicht nachbauen |
 
 * Eine Regel (z. B. „Kundennummer ist einmalig“) gehört in die Fachlogik, nicht in den Dialog.
+* Jede Änderung an Daten schreibt in derselben Transaktion einen Eintrag ins Änderungsprotokoll
+  (`Speicher.protokollieren`).
 * Neue Reiter und größere Dialoge kommen in eine eigene Datei. `app.py` ist mit rund 600 Zeilen
   an der Grenze; beim nächsten größeren Umbau des Rechnungsdialogs zieht er aus.
 * Jedes Modul beginnt mit einem Satz, wofür es da ist.
