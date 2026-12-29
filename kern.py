@@ -108,6 +108,7 @@ LAENDER = {
     "SI": "Slowenien", "SK": "Slowakei",
 }
 NUMMERNFORMAT = "RE-{JJJJ}-{NNNN}"
+STORNOFORMAT = "ST-{JJJJ}-{NNNN}"
 KU_HINWEIS = "Steuerbefreiung nach § 19 UStG (Kleinunternehmer)"
 
 TELEFON_FELDER = [("telefon", "Telefon Festnetz"), ("mobil", "Telefon Mobil"), ("fax", "Fax")]
@@ -295,13 +296,13 @@ def einzeilig(text):
 
 
 def rechnungsstatus(rechnung, bezahlt_am, stornierte, heute=None):
-    """stornierte: Nummern der Rechnungen, zu denen es ein festgeschriebenes Storno gibt."""
+    """stornierte: {Rechnungsnummer: Nummer des festgeschriebenen Stornos}, siehe stornierte_nummern."""
     if not rechnung["nummer"]:
         return "Entwurf"
     if rechnung.get("storno_zu"):
-        return "Storno"
+        return f"zu {rechnung['storno_zu']['nummer']}"
     if rechnung["nummer"] in stornierte:
-        return "storniert"
+        return f"storniert durch {stornierte[rechnung['nummer']]}"
     if bezahlt_am:
         return f"bezahlt am {bezahlt_am}"
     faellig = rechnung["faellig"]  # leer: ohne Zahlungsziel, also nie überfällig
@@ -309,7 +310,9 @@ def rechnungsstatus(rechnung, bezahlt_am, stornierte, heute=None):
 
 
 def stornierte_nummern(rechnungen):
-    return {r["storno_zu"]["nummer"] for r in rechnungen if r["nummer"] and r.get("storno_zu")}
+    """{stornierte Rechnung: ihr Storno}"""
+    return {r["storno_zu"]["nummer"]: r["nummer"]
+            for r in rechnungen if r["nummer"] and r.get("storno_zu")}
 
 
 def pruefe(rechnung, firma, kunde):
@@ -457,9 +460,12 @@ class Speicher:
 
     def einstellung_speichern(self, name, wert):
         with self.db:
-            if name == "nummernkreis" and wert != self.einstellung(name):
-                self.protokollieren("Nummernkreis geändert", "Einstellung", "Rechnungsnummern",
-                                    f"Format {wert.get('format')}, mindestens {wert.get('start')}")
+            if name in ("nummernkreis", "stornokreis") and wert != self.einstellung(name):
+                storno = name == "stornokreis"
+                self.protokollieren("Nummernkreis geändert", "Einstellung",
+                                    "Stornonummern" if storno else "Rechnungsnummern",
+                                    f"Format {wert.get('format')}"
+                                    + ("" if storno else f", mindestens {wert.get('start')}"))
             self.db.execute("INSERT OR REPLACE INTO einstellungen VALUES(?,?)", (name, json.dumps(wert)))
 
     def firma(self):
@@ -707,10 +713,22 @@ class Speicher:
             "SELECT nummer FROM angebote WHERE nummer LIKE ?", (davor + "%",))), default=0)
         return f"{davor}{hoechste + 1:04d}"
 
-    def naechste_nummer(self, jahr, kreis=None):
+    def nummernformate(self):
+        """(Format der Rechnungsnummern, Format der Stornonummern)"""
+        return (self.einstellung("nummernkreis", {}).get("format", NUMMERNFORMAT),
+                self.einstellung("stornokreis", {}).get("format", STORNOFORMAT))
+
+    def nummernkreise_speichern(self, kreis, stornoformat):
+        if formate_ueberschneiden(kreis["format"], stornoformat):
+            raise Fehler("Rechnungs- und Stornonummern könnten gleich werden. Bitte die beiden Formate "
+                         "unterscheidbar wählen, zum Beispiel durch ein anderes Kürzel.")
+        self.einstellung_speichern("nummernkreis", kreis)
+        self.einstellung_speichern("stornokreis", {"format": stornoformat})
+
+    def naechste_nummer(self, jahr, kreis=None, storno=False):
         """Höchste vergebene Nummer im Format plus eins, mindestens die eingestellte Startnummer."""
-        kreis = kreis or self.einstellung("nummernkreis", {})
-        format = kreis.get("format", NUMMERNFORMAT)
+        kreis = kreis or self.einstellung("stornokreis" if storno else "nummernkreis", {})
+        format = kreis.get("format", STORNOFORMAT if storno else NUMMERNFORMAT)
         davor, stellen, danach = (t.replace("{JJJJ}", f"{jahr:04d}").replace("{JJ}", f"{jahr % 100:02d}")
                                   if isinstance(t, str) else t for t in nummernmuster(format))
         muster = re.compile(re.escape(davor) + r"(\d+)" + re.escape(danach))
@@ -810,6 +828,44 @@ def nummernmuster(format):
         raise Fehler("Das Nummernformat braucht genau einmal {N…} für die laufende Nummer. Außerdem "
                      "sind {JJJJ}, {JJ}, Buchstaben, Ziffern, Punkt, Binde- und Unterstrich erlaubt.")
     return teile[0], len(teile[1]), teile[2]
+
+
+def _zeichenfolge(format):
+    """Das Format als Folge aus festen Zeichen, Ziffern (None) und „beliebig viele Ziffern“ ("*")."""
+    davor, stellen, danach = nummernmuster(format)
+
+    def fest(teil):
+        folge = []
+        for stueck in re.split(r"(\{JJJJ\}|\{JJ\})", teil):
+            folge += [None] * (len(stueck) - 2) if stueck in ("{JJJJ}", "{JJ}") else list(stueck)
+        return folge
+
+    return [*fest(davor), *[None] * stellen, "*", *fest(danach)]
+
+
+def formate_ueberschneiden(erstes, zweites):
+    """Können die beiden Formate jemals dieselbe Nummer erzeugen?"""
+    a, b = _zeichenfolge(erstes), _zeichenfolge(zweites)
+
+    def passt(x, y):
+        x, y = (None if z == "*" else z for z in (x, y))
+        return x == y or (x is None and y.isdigit()) or (y is None and x.isdigit())
+
+    offen, gesehen = [(0, 0)], set()
+    while offen:
+        i, j = stand = offen.pop()
+        if stand in gesehen:
+            continue
+        gesehen.add(stand)
+        if i == len(a) and j == len(b):
+            return True
+        if i < len(a) and a[i] == "*":
+            offen.append((i + 1, j))
+        if j < len(b) and b[j] == "*":
+            offen.append((i, j + 1))
+        if i < len(a) and j < len(b) and passt(a[i], b[j]):
+            offen.append((i if a[i] == "*" else i + 1, j if b[j] == "*" else j + 1))
+    return False
 
 
 def neue_rechnung(kunde_id=None):

@@ -507,7 +507,7 @@ class App(tk.Tk):
         # erscheint nur, wenn eine Sicherung fällig ist; bewusst ohne Meldungsfenster
         self.sicherungshinweis = ttk.Label(r, foreground="#a04000")
         self.rtab = tabelle(r, [("Nummer", 120, "w"), ("Datum", 90, "w"), ("Kunde", 340, "w"),
-                                ("Betrag", 110, "e"), ("Status", 150, "w")])
+                                ("Betrag", 110, "e"), ("Status", 200, "w")])
         self.rtab.tag_configure("überfällig", foreground="#b00020")
         rmenue = kontextmenue(
             self.rtab, ("Öffnen", self.oeffnen), ("Duplizieren", self.duplizieren),

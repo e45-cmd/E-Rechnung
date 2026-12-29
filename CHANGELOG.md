@@ -4,6 +4,8 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- Stornorechnungen haben einen **eigenen Nummernkreis** (Vorgabe `ST-{JJJJ}-{NNNN}`), nennen die
+  Originalrechnung oben bei den Angaben und sind in der Liste verknüpft („zu …“, „storniert durch …“)
 - **Eigene Vorlagen für Angebot und Storno**, je mit eigener Standardvorlage; neue Vorlagen
   dieser Art kommen fertig gestaltet
 - **Textgröße** je Baustein in der Vorlage; die allgemeine Schriftgröße reicht jetzt von 8 bis 14

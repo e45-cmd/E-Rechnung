@@ -9,7 +9,7 @@ import facturx
 from lxml import etree
 
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
-                  datum, euro, lohnhinweis, pruefe, pruefe_storno, telefon)
+                  datum, euro, formate_ueberschneiden, lohnhinweis, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf, platzhalter
 from regelwerk import Regelwerk
 
@@ -257,7 +257,10 @@ def festschreiben(speicher, rid):
         pruefe_storno(r, speicher.rechnungen())
     if not r.get("storno_zu"):  # ein Storno behält den Steuerfall des Originals
         r["kleinunternehmer"] = firma.get("kleinunternehmer", False)
-    r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year)
+    if r.get("storno_zu") and formate_ueberschneiden(*speicher.nummernformate()):
+        raise Fehler("Rechnungs- und Stornonummern haben Formate, die gleiche Nummern erzeugen "
+                     "könnten. Bitte unter „Einstellungen“ anpassen.")
+    r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year, storno=bool(r.get("storno_zu")))
     dateien, hinweise = erzeuge(r, firma, kunde, vorlage)
 
     if not speicher.archiv.is_dir():

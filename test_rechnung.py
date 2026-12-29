@@ -247,6 +247,37 @@ class Test(unittest.TestCase):
         self.assertEqual(sp.vorlage()["titel"], "Faktura")  # Standard je Art
         self.assertEqual(list(kern.vorlagen_auswahl(sp.vorlagen(), "storno")), ["Storno (Standardvorlage)"])
 
+    def test_stornonummern_haben_eigenen_kreis(self):
+        jahr = date.today().year
+        rid, nr, _ = self.lauf([position()])
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
+        snr, _ = erechnung.festschreiben(self.sp, sid)
+        self.assertEqual(snr, f"ST-{jahr}-0001")
+        storno = self.sp.rechnung(sid)
+        self.assertEqual(kern.rechnungsstatus(storno, None, {}), f"zu {nr}")
+        text = " ".join(PdfReader(self.sp.archiv / snr / f"{snr}_ZUGFeRD.pdf").pages[0].extract_text().split())
+        self.assertIn(f"Storno zu {nr}", text)
+        self.assertEqual(self.sp.naechste_nummer(jahr), f"RE-{jahr}-0002")  # Storno zählt nicht mit
+        for erstes, zweites, gleich in (
+                ("RE-{JJJJ}-{NNNN}", "ST-{JJJJ}-{NNNN}", False), ("{NNNN}", "ST-{NNNN}", False),
+                ("{JJJJ}{NNNN}", "{NNNN}", True), ("R-{NNNN}", "R-{NN}", True),
+                ("RE-{NNNN}", "RE-{JJ}-{NNNN}", False), ("{NNNN}-{JJ}", "2026-{NNNN}", False),
+                ("A{NNN}", "A1{NNN}", True)):
+            self.assertEqual(kern.formate_ueberschneiden(erstes, zweites), gleich, (erstes, zweites))
+        with self.assertRaises(kern.Fehler):
+            self.sp.nummernkreise_speichern({"format": "ST-{JJJJ}-{NNNN}", "start": 1, "jahr": jahr},
+                                            kern.STORNOFORMAT)
+
+    def test_storno_einer_rechnung_ohne_die_neuen_felder(self):
+        rid, nr, _ = self.lauf([position()])
+        daten = json.loads(self.sp.db.execute("SELECT j FROM rechnungen WHERE id=?", (rid,)).fetchone()[0])
+        daten["vorlage"].pop("art")
+        daten["vorlage"].pop("lohnhinweis")
+        with self.sp.db:
+            self.sp.db.execute("UPDATE rechnungen SET j=? WHERE id=?", (json.dumps(daten), rid))
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
+        erechnung.festschreiben(self.sp, sid)
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))
@@ -725,7 +756,8 @@ class Test(unittest.TestCase):
             self.sp.zahlung_speichern(entwurf, "01.02.2026")
         erechnung.festschreiben(self.sp, self.sp.rechnung_speichern(kern.storno_entwurf(r)))
         stornierte = kern.stornierte_nummern(self.sp.rechnungen())
-        self.assertEqual(kern.rechnungsstatus(r, None, stornierte), "storniert")
+        self.assertEqual(kern.rechnungsstatus(r, None, stornierte),
+                         f"storniert durch ST-{date.today().year}-0001")
         with self.assertRaises(kern.Fehler):
             self.sp.zahlung_speichern(rid, "01.02.2026")
 
@@ -845,7 +877,7 @@ class Test(unittest.TestCase):
             text = self.pdf_text(dateien["RE-2_ZUGFeRD.pdf"])
             for wert in ("Muster&Söhne", "Hauptstr.1", "10115Berlin", "ErikaMuster", "030123456",
                          "rechnung@muster.example", "DE89370400440532013000", "COBADEFFXXX",
-                         "ErikaTreuhand", "eingang@kunde.example", "RE-1vom01.02.2026", "gesamt",
+                         "ErikaTreuhand", "eingang@kunde.example", "StornozuRE-1", "vom01.02.2026", "gesamt",
                          "1Stunde"):
                 with self.subTest(stil=stil["name"], wert=wert):
                     self.assertIn(wert, text)
