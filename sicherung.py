@@ -18,10 +18,10 @@ def sichern(speicher, ziel, zeitpunkt=None):
     archiv = speicher.archiv.resolve()
     if not ziel.is_dir():
         raise Fehler(f"Der Zielordner ist nicht erreichbar:\n{ziel}")
-    if ziel == archiv or archiv in ziel.parents:
-        raise Fehler("Die Sicherung darf nicht im Rechnungsordner selbst liegen.")
-    if not archiv.is_dir():
-        raise Fehler(f"Der Rechnungsordner ist nicht erreichbar:\n{archiv}")
+    for ordner in (archiv, speicher.angebote_ordner.resolve(), speicher.storno_ordner.resolve()):
+        if ziel == ordner or ordner in ziel.parents:
+            raise Fehler("Die Sicherung darf nicht in einem der Rechnungsordner selbst liegen.")
+    speicher.pruefe_ordner()
     datei = ziel / f"E-Rechnung-Sicherung_{zeitpunkt:%Y-%m-%d_%H%M%S}.zip"
     if datei.exists():
         raise Fehler(f"Diese Sicherung gibt es schon:\n{datei}")
@@ -36,8 +36,8 @@ def sichern(speicher, ziel, zeitpunkt=None):
                 kopie.close()
             with zipfile.ZipFile(halb, "w", zipfile.ZIP_DEFLATED) as z:
                 z.write(Path(t) / "daten.db", "daten.db")
-                for quelle in sorted(d for d in archiv.rglob("*") if d.is_file()):
-                    z.write(quelle, "archiv/" + quelle.relative_to(archiv).as_posix())
+                for name, quelle in sorted(_dateien(speicher).items()):
+                    z.write(quelle, name)
         with zipfile.ZipFile(halb) as z:
             if z.testzip() is not None:
                 raise Fehler("Die Sicherung ist beschädigt. Bitte erneut versuchen.")
@@ -51,6 +51,18 @@ def sichern(speicher, ziel, zeitpunkt=None):
     speicher.einstellung_speichern("sicherung", {"datum": zeitpunkt.date().isoformat(),
                                                  "ordner": str(ziel)})
     return datei
+
+
+def _dateien(speicher):
+    """{Name in der Sicherung: Datei}. Angebote und Stornos aus eigenen Ordnern stehen dort, wo sie
+    ohne eigene Ordner lägen, damit die Wiederherstellung sie wiederfindet."""
+    paare = [("archiv", speicher.archiv)]
+    paare += [(f"archiv/Angebote/{a['nummer']}", speicher.ordner_von(a))
+              for a in speicher.angebote() if a["nummer"]]
+    paare += [(f"archiv/{r['nummer']}", speicher.ordner_von(r))
+              for r in speicher.rechnungen() if r["nummer"] and r.get("storno_zu")]
+    return {f"{praefix}/{d.relative_to(ordner).as_posix()}": d
+            for praefix, ordner in paare for d in ordner.rglob("*") if d.is_file()}
 
 
 def wiederherstellen(datei, ziel):

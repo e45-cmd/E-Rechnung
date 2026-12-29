@@ -278,6 +278,53 @@ class Test(unittest.TestCase):
         sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
         erechnung.festschreiben(self.sp, sid)
 
+    def test_getrennte_ablageorte_mit_sicherung(self):
+        rid, nr, _ = self.lauf([position()])
+        sid = self.sp.rechnung_speichern(kern.storno_entwurf(self.sp.rechnung(rid)))
+        erechnung.festschreiben(self.sp, sid)  # liegt noch beim Rechnungsordner
+        a = kern.neues_angebot(self.sp.rechnung(rid)["kunde_id"])
+        a["positionen"] = [position()]
+        aid = self.sp.angebot_speichern(a)
+        angebot.erstellen(self.sp, aid)
+        basis = self.ordner.resolve()
+        db, rechnungen, angebote, stornos = (basis / n for n in ("db", "re", "an", "st"))
+        datei = basis / "einstellungen.json"
+        for o in (angebote, stornos):
+            o.mkdir()
+        neu = kern.umziehen(self.sp, db, rechnungen, datei, angebote, stornos)
+        self.assertEqual(kern.zusatzorte(datei), (angebote, stornos))
+
+        def pdfs(sp):
+            return sorted(p.name for b in [*sp.rechnungen(), *sp.angebote()] if b["nummer"]
+                          for p in sp.ordner_von(b).glob("*.pdf"))
+
+        erwartet = pdfs(self.sp)
+        self.assertEqual(len(erwartet), 3)
+        self.assertEqual(pdfs(neu), erwartet)
+        self.assertEqual(list(stornos.iterdir())[0].name[:3], "ST-")
+        # ein neues Storno und Angebot landen nur in ihren Ordnern
+        rid2 = neu.rechnung_speichern({**kern.neue_rechnung(a["kunde_id"]), "positionen": [position()]})
+        erechnung.festschreiben(neu, rid2)
+        sid2 = neu.rechnung_speichern(kern.storno_entwurf(neu.rechnung(rid2)))
+        snr, _ = erechnung.festschreiben(neu, sid2)
+        a.pop("id", None)
+        anr = angebot.erstellen(neu, neu.angebot_speichern(dict(a)))
+        self.assertTrue((stornos / snr / f"{snr}_XRechnung.xml").is_file())
+        self.assertFalse((rechnungen / snr).exists())
+        self.assertTrue(angebot.datei(neu, anr).is_relative_to(angebote))
+        sichern = basis / "sicher"
+        sichern.mkdir()
+        with self.assertRaises(kern.Fehler):
+            sicherung.sichern(neu, stornos)
+        zip_datei = sicherung.sichern(neu, sichern)
+        ziel = basis / "zurueck"
+        sicherung.wiederherstellen(zip_datei, ziel)
+        wieder = kern.Speicher(ziel)
+        self.assertEqual(pdfs(wieder), pdfs(neu))
+        self.assertEqual(len(pdfs(neu)), 6)
+        wieder.db.close()
+        neu.db.close()
+
     def test_zahlen(self):
         self.assertEqual(kern.zahl("1.234,50"), Decimal("1234.50"))
         self.assertEqual(kern.zahl("1.000"), Decimal("1000"))

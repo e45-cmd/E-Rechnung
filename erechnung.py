@@ -263,9 +263,8 @@ def festschreiben(speicher, rid):
     r["nummer"] = speicher.naechste_nummer(datum(r["datum"]).year, storno=bool(r.get("storno_zu")))
     dateien, hinweise = erzeuge(r, firma, kunde, vorlage)
 
-    if not speicher.archiv.is_dir():
-        raise Fehler(f"Der Rechnungsordner ist nicht erreichbar:\n{speicher.archiv}")
-    ordner = speicher.archiv / r["nummer"]
+    speicher.pruefe_ordner(r)
+    ordner = speicher.ordner_von(r)
     if (ordner / "sha256.txt").exists():
         raise Fehler(f"Im Rechnungsordner gibt es {r['nummer']} bereits:\n{ordner}\n"
                      "Bitte unter „Speicherorte“ prüfen, ob Datenbank und Ordner zusammengehören.")

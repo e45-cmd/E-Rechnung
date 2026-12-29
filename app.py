@@ -744,12 +744,12 @@ class App(tk.Tk):
         name = r["nummer"] + endung
         ziel = filedialog.asksaveasfilename(initialfile=name, defaultextension=name[-4:])
         if ziel:
-            shutil.copyfile(self.speicher.archiv / r["nummer"] / name, ziel)
+            shutil.copyfile(self.speicher.ordner_von(r) / name, ziel)
 
     def ordner(self):
         r = self.gewaehlt()
         if r["nummer"]:
-            os.startfile(self.speicher.archiv / r["nummer"])
+            os.startfile(self.speicher.ordner_von(r))
 
     def kunde_bearbeiten(self):
         a = self.ktab.selection()

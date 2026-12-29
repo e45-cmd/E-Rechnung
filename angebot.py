@@ -40,9 +40,8 @@ def erstellen(speicher, aid):
     a["nummer"] = speicher.naechste_angebotsnummer(kern.datum(a["datum"]).year)
     inhalt = baue_pdf(a, firma, kunde, vorlage)
 
-    if not speicher.archiv.is_dir():
-        raise kern.Fehler(f"Der Rechnungsordner ist nicht erreichbar:\n{speicher.archiv}")
-    ordner = speicher.archiv / "Angebote" / a["nummer"]
+    speicher.pruefe_ordner(a)
+    ordner = speicher.ordner_von(a)
     if (ordner / "sha256.txt").exists():
         raise kern.Fehler(f"Dieses Angebot gibt es im Archiv bereits:\n{ordner}")
     ordner.mkdir(parents=True, exist_ok=True)
@@ -60,7 +59,7 @@ def erstellen(speicher, aid):
 
 
 def datei(speicher, nummer):
-    return speicher.archiv / "Angebote" / nummer / f"{nummer}_Angebot.pdf"
+    return speicher.angebote_ordner / nummer / f"{nummer}_Angebot.pdf"
 
 
 def rechnung_aus(angebot):

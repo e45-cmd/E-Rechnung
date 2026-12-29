@@ -4,6 +4,8 @@ Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
 ## 1.1.0 – noch nicht veröffentlicht
 
+- Unter „Speicherorte“ eigene Ordner für **Angebote** und **Stornorechnungen** wählbar; Sicherung,
+  Wiederherstellung und Umzug nehmen alle mit
 - Stornorechnungen haben einen **eigenen Nummernkreis** (Vorgabe `ST-{JJJJ}-{NNNN}`), nennen die
   Originalrechnung oben bei den Angaben und sind in der Liste verknüpft („zu …“, „storniert durch …“)
 - **Eigene Vorlagen für Angebot und Storno**, je mit eigener Standardvorlage; neue Vorlagen

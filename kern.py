@@ -369,7 +369,19 @@ def orte(datei=EINSTELLUNGEN):
     return ordner, archiv
 
 
-def orte_speichern(ordner, archiv, datei=EINSTELLUNGEN):
+ZUSATZORTE = {"angebote": "Angebotsordner", "stornos": "Stornoordner"}
+
+
+def zusatzorte(datei=EINSTELLUNGEN):
+    """Eigene Ordner für Angebote und Stornos, je None, solange sie am Standardort liegen."""
+    e = einstellungen_lesen(datei)
+    for schluessel, name in ZUSATZORTE.items():
+        if e.get(schluessel) and not Path(e[schluessel]).is_dir():
+            raise Fehler(f"Der {name} wurde nicht gefunden:\n{e[schluessel]}")
+    return tuple(Path(e[s]) if e.get(s) else None for s in ZUSATZORTE)
+
+
+def orte_speichern(ordner, archiv, datei=EINSTELLUNGEN, angebote=None, stornos=None):
     """Merkt nur Abweichungen vom Standard."""
     ordner, archiv, datei = Path(ordner).resolve(), Path(archiv).resolve(), Path(datei)
     e = {}
@@ -377,25 +389,31 @@ def orte_speichern(ordner, archiv, datei=EINSTELLUNGEN):
         e["datenbank"] = str(ordner)
     if archiv != ordner / "archiv":
         e["archiv"] = str(archiv)
+    if angebote and Path(angebote).resolve() != archiv / "Angebote":
+        e["angebote"] = str(Path(angebote).resolve())
+    if stornos and Path(stornos).resolve() != archiv:
+        e["stornos"] = str(Path(stornos).resolve())
     datei.parent.mkdir(parents=True, exist_ok=True)
     datei.write_text(json.dumps(e, indent=2), encoding="utf-8")
 
 
-def _archiv_kopieren(quelle, ziel):
-    """Kopiert fehlende Dateien. Vorhandene, abweichende Dateien brechen alles ab."""
-    if quelle == ziel:
-        return
-    if quelle in ziel.parents or ziel in quelle.parents:
-        raise Fehler("Der neue Rechnungsordner darf nicht im bisherigen liegen (und umgekehrt).")
-    offen = []
-    for datei in (d for d in quelle.rglob("*") if d.is_file()):
-        neu = ziel / datei.relative_to(quelle)
-        if not neu.exists():
-            offen.append((datei, neu))
-        elif neu.read_bytes() != datei.read_bytes():
-            raise Fehler(f"Im Zielordner liegt bereits eine andere Datei:\n{neu}\n"
-                         "Es wurde nichts geändert.")
-    for datei, neu in offen:
+def _archiv_kopieren(paare):
+    """paare: (Quellordner, Zielordner). Kopiert fehlende Dateien. Vorhandene, abweichende
+    Dateien brechen alles ab, bevor etwas geschrieben ist."""
+    offen = {}
+    for quelle, ziel in paare:
+        if quelle == ziel or not quelle.is_dir():
+            continue
+        if quelle in ziel.parents or ziel in quelle.parents:
+            raise Fehler("Ein neuer Ordner darf nicht im bisherigen liegen (und umgekehrt).")
+        for datei in (d for d in quelle.rglob("*") if d.is_file()):
+            neu = ziel / datei.relative_to(quelle)
+            if not neu.exists():
+                offen[neu] = datei
+            elif neu.read_bytes() != datei.read_bytes():
+                raise Fehler(f"Im Zielordner liegt bereits eine andere Datei:\n{neu}\n"
+                             "Es wurde nichts geändert.")
+    for neu, datei in offen.items():
         neu.parent.mkdir(parents=True, exist_ok=True)
         halb = neu.with_name(neu.name + ".tmp")
         shutil.copyfile(datei, halb)
@@ -404,15 +422,22 @@ def _archiv_kopieren(quelle, ziel):
             neu.chmod(0o444)
 
 
-def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN):
+def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN, angebote=None, stornos=None):
     """Wechselt die Speicherorte und liefert den neuen Speicher. Liegt am Ziel noch keine
     Datenbank, werden Datenbank und Rechnungen dorthin kopiert; sonst wird die vorhandene
-    geöffnet. Am alten Ort wird nichts gelöscht."""
+    geöffnet. Am alten Ort wird nichts gelöscht. angebote/stornos: None = Standardort."""
     ordner, archiv = Path(ordner).resolve(), Path(archiv).resolve()
+    angebote = Path(angebote).resolve() if angebote else archiv / "Angebote"
+    stornos = Path(stornos).resolve() if stornos else archiv
     gleich = ordner == speicher.ordner.resolve()
     vorhanden = (ordner / "daten.db").is_file()
     if gleich or not vorhanden:
-        _archiv_kopieren(speicher.archiv.resolve(), archiv)
+        speicher.pruefe_ordner()
+        paare = [(speicher.archiv.resolve(), archiv),
+                 (speicher.angebote_ordner.resolve(), angebote)]
+        paare += [(speicher.ordner_von(r).resolve(), stornos / r["nummer"])
+                  for r in speicher.rechnungen() if r["nummer"] and r.get("storno_zu")]
+        _archiv_kopieren(paare)
     if not gleich and not vorhanden:
         ordner.mkdir(parents=True, exist_ok=True)
         kopie = sqlite3.connect(ordner / "daten.db")
@@ -420,21 +445,25 @@ def umziehen(speicher, ordner, archiv, datei=EINSTELLUNGEN):
             speicher.db.backup(kopie)
         finally:
             kopie.close()
-    neu = Speicher(ordner, archiv)
-    if (neu.ordner.resolve(), neu.archiv.resolve()) != (speicher.ordner.resolve(), speicher.archiv.resolve()):
+    neu = Speicher(ordner, archiv, angebote, stornos)
+    if neu.alle_orte() != speicher.alle_orte():
         with neu.db:
             neu.protokollieren("Speicherorte geändert", "Einstellung", "Speicherorte",
-                               f"Daten: {ordner}; Rechnungen: {archiv}")
-    orte_speichern(ordner, archiv, datei)
+                               f"Daten: {ordner}; Rechnungen: {archiv}; Angebote: {angebote}; "
+                               f"Stornos: {stornos}")
+    orte_speichern(ordner, archiv, datei, angebote, stornos)
     return neu
 
 
 class Speicher:
-    def __init__(self, ordner=None, archiv=None):
+    def __init__(self, ordner=None, archiv=None, angebote=None, stornos=None):
         if ordner is None:
             ordner, archiv = orte()
+            angebote, stornos = zusatzorte()
         self.ordner = Path(ordner)
         self.archiv = Path(archiv or self.ordner / "archiv")
+        self.angebote_ordner = Path(angebote or self.archiv / "Angebote")
+        self.storno_ordner = Path(stornos or self.archiv)
         self.ordner.mkdir(parents=True, exist_ok=True)
         self.archiv.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.ordner / "daten.db")
@@ -449,6 +478,30 @@ class Speicher:
             CREATE TABLE IF NOT EXISTS zahlungen(rechnung_id INTEGER PRIMARY KEY, datum TEXT);
             CREATE TABLE IF NOT EXISTS angebote(id INTEGER PRIMARY KEY, nummer TEXT UNIQUE, j TEXT);
         """)
+
+    def alle_orte(self):
+        return tuple(p.resolve() for p in (self.ordner, self.archiv, self.angebote_ordner, self.storno_ordner))
+
+    def ordner_von(self, beleg):
+        """Der Ordner mit den Dateien einer festgeschriebenen Rechnung, eines Stornos oder Angebots."""
+        basis = (self.angebote_ordner if beleg.get("art") == "angebot"
+                 else self.storno_ordner if beleg.get("storno_zu") else self.archiv)
+        return basis / beleg["nummer"]
+
+    def pruefe_ordner(self, beleg=None):
+        """Wirft einen Fehler, wenn der Ordner für diesen Beleg (ohne: irgendeiner) nicht erreichbar ist."""
+        angebote = self.angebote_ordner
+        if angebote == self.archiv / "Angebote":  # entsteht erst mit dem ersten Angebot
+            angebote = self.archiv
+        noetig = {"Rechnungsordner": self.archiv, "Angebotsordner": angebote,
+                  "Stornoordner": self.storno_ordner}
+        if beleg is not None:
+            name = ("Angebotsordner" if beleg.get("art") == "angebot"
+                    else "Stornoordner" if beleg.get("storno_zu") else "Rechnungsordner")
+            noetig = {name: noetig[name]}
+        for name, pfad in noetig.items():
+            if not pfad.is_dir():
+                raise Fehler(f"Der {name} ist nicht erreichbar:\n{pfad}")
 
     def einstellung(self, name, vorgabe=None):
         r = self.db.execute("SELECT j FROM einstellungen WHERE name=?", (name,)).fetchone()

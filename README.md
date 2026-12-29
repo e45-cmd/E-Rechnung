@@ -15,6 +15,7 @@ Werbung.
 - **Kunden- und Artikellisten** mit Suche
 - **Eigene Vorlagen** mit Logo, Texten und Fußzeile; Bausteine per Maus anordnen, Schriftgröße
   8 bis 14 und je Baustein abweichend; eigene Vorlagen für Angebot und Storno
+- **Speicherorte** für Datenbank, Rechnungen, Angebote und Stornos getrennt wählbar
 - **Stornorechnungen** mit eigenem Nummernkreis und Bezug auf die Originalrechnung
 - **Zahlungsziel** 7, 14, 30 Tage, eigenes Datum oder ohne Zahlungsziel („Zahlbar ohne Abzug.“);
   der Platzhalter `{faellig}` zeigt dann „–“
