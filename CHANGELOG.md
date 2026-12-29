@@ -2,7 +2,7 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
-## 1.1.0 – noch nicht veröffentlicht
+## 1.1.0 – 29.12.2026
 
 - **Angebote** haben einen einstellbaren Nummernkreis (Vorgabe `AN-{JJJJ}-{NNNN}`); eine Rechnung kann
   sich auf ein Angebot beziehen (oben bei den Angaben, in der E-Rechnung und in der Liste)
