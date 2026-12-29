@@ -8,8 +8,8 @@ from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent
 ZIEL, QUELLEN = WURZEL / "lizenzen", WURZEL / "quellen"
-PAKETE = ["certifi", "charset-normalizer", "factur-x", "fonttools", "fpdf2", "idna", "iso4217",
-          "lxml", "packaging", "pillow", "pypdf", "pypdfium2", "python-stdnum", "requests", "saxonche",
+PAKETE = ["certifi", "charset-normalizer", "elementpath", "factur-x", "fonttools", "fpdf2", "idna", "iso4217",
+          "lxml", "packaging", "pillow", "pypdf", "pypdfium2", "python-stdnum", "requests",
           "setuptools", "urllib3"]
 MIT_QUELLE = ["fpdf2", "python-stdnum", "certifi"]  # LGPL bzw. MPL
 TEXTE = {"Apache-2.0.txt": "https://www.apache.org/licenses/LICENSE-2.0.txt",
@@ -34,8 +34,6 @@ for name in PAKETE:
     dist = md.distribution(name)
     meta = dist.metadata
     lizenz = meta.get("License-Expression") or (meta.get("License") or "").split("\n")[0]
-    if name == "saxonche":
-        lizenz = "MPL-2.0 (SaxonC-HE)"
     if name == "pypdfium2":
         lizenz = "BSD-3-Clause / Apache-2.0; Bestandteile siehe pypdfium2-*.txt"
         for datei in dist.files or []:
@@ -74,7 +72,6 @@ shutil.copyfile(tk, ZIEL / "TclTk-license.terms.txt")
 ## Quellcode
 * fpdf2 (LGPL-3.0), python-stdnum (LGPL) und certifi (MPL-2.0): unveränderte Quellpakete
   im Ordner `quellen/` des Repositorys.
-* SaxonC-HE (MPL-2.0), unverändert: https://github.com/Saxonica/Saxon-HE
 * Die LGPL-Bibliotheken lassen sich austauschen: Version in `requirements.txt` ändern
   bzw. eigene Fassung installieren.
 """, encoding="utf-8")

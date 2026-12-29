@@ -31,9 +31,9 @@ jobs:
       - name: Tests
         shell: pwsh
         run: |
-          python -m pip install -q -r requirements.txt
+          python -m pip install -q -r requirements.txt -r requirements-test.txt
           if ($LASTEXITCODE) { exit 1 }
-          python -m unittest -v test_rechnung test_oberflaeche
+          python -m unittest -v test_rechnung test_oberflaeche test_regelwerk
 
       - name: Selbsttest
         shell: pwsh

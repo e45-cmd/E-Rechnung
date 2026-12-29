@@ -25,7 +25,7 @@ Diese Regeln gehen jedem Wunsch nach Tempo oder Komfort vor.
 
 | Schicht | Dateien | Darf |
 |---|---|---|
-| Fachlogik | `kern.py` (Daten, Prüfung, Rechnen), `erechnung.py` (XML, Festschreiben), `pdf.py`, `pruefung.py`, `angebot.py`, `sicherung.py`, `update.py` | **kein** tkinter importieren |
+| Fachlogik | `kern.py` (Daten, Prüfung, Rechnen), `erechnung.py` (XML, Festschreiben), `pdf.py`, `pruefung.py`, `regelwerk.py` (Prüfregeln auswerten), `angebot.py`, `sicherung.py`, `update.py` | **kein** tkinter importieren |
 | Gemeinsame Bausteine der Oberfläche | `dialoge.py`, `auswahlfeld.py`, `datumsfeld.py`, `vorschau.py`, `fensterlage.py` | keine Fachregeln enthalten |
 | Reiter und Dialoge | `app.py`, `artikel.py`, `vorlagen.py`, `pruefreiter.py`, `speicherort.py`, `baukasten.py`, `angebotsreiter.py`, `einstellungsreiter.py`, `info.py` | Fachlogik aufrufen, nicht nachbauen |
 
@@ -76,6 +76,7 @@ Gleiches verhält sich überall gleich.
 | Ebene | Womit | Deckt ab |
 |---|---|---|
 | Unit-Tests | `test_rechnung.py` | Rechnen, Prüfen, Speichern, XML und PDF |
+| Saxon-Vergleich | `test_regelwerk.py` | `regelwerk.py` meldet dasselbe wie Saxon (läuft im Build) |
 | Oberflächentests | `test_oberflaeche.py` | Bedienung: Positionen, Auswahlfeld, Vorschau, Fensterlage, Menüs |
 | Selbsttest | `app.py --selbsttest <Ordner>` | Pakete vorhanden, Festschreiben und Oberfläche laufen (auch im Build) |
 | Sichtprüfung | Programm mit Testdaten ansehen | Layout, Bedienung, PDF-Bild |
@@ -89,7 +90,7 @@ Gleiches verhält sich überall gleich.
 * Änderungen am PDF werden angesehen, nicht nur über den Text geprüft.
 
 ```powershell
-& "$env:LOCALAPPDATA\er-venv\Scripts\python.exe" -m unittest test_rechnung test_oberflaeche
+& "$env:LOCALAPPDATA\er-venv\Scripts\python.exe" -m unittest test_rechnung test_oberflaeche test_regelwerk
 ```
 
 ```powershell
@@ -128,7 +129,10 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
 ## 8. Abhängigkeiten und Sicherheit
 
 * Ein neues Paket nur, wenn es deutlich mehr spart als es kostet, und **nur nach Zustimmung**.
-* Feste Versionen in `requirements.txt`.
+* Feste Versionen in `requirements.txt`; nur für Tests in `requirements-test.txt`.
+* Keine Pakete mit wenig verbreiteten, unsignierten DLLs: Smart App Control blockiert sie (so
+  geschehen mit `saxonche`, 29.12.2026). Die Prüfregeln wertet deshalb `regelwerk.py` mit
+  `elementpath` aus.
 * Mit jedem Paket kommen Lizenztext (`lizenzen/`), Eintrag in `lizenzen/DRITTANBIETER.md`
   und `lizenzen_sammeln.py`. Bei LGPL/MPL zusätzlich das Quellpaket in `quellen/`.
   Keine Lizenz, die sich nicht mit der Weitergabe unter Apache-2.0 verträgt.
@@ -161,4 +165,4 @@ Das Ergebnis des Selbsttests steht in `selbsttest.txt` im angegebenen Ordner und
 |---|---|
 | KoSIT-Validator und veraPDF nach Änderungen an XML, PDF oder Regeln wiederholen (zuletzt 28.12.2026, ohne Befund) | Läuft nicht im Build; braucht Java und beide Werkzeuge |
 | Dependabot: Pillow ≤ 13.0.0, `ImageMath` (mittel), noch ohne Korrektur (27.12.2026) | `ImageMath` wird nicht benutzt; bei neuer Pillow-Version anheben |
-| Smart App Control blockiert in frischen Umgebungen die unsignierte `saxonche`-DLL | Neue Installationen auf solchen Rechnern schlagen fehl |
+| `regelwerk.py` ist nur für die Testdateien mit Saxon verglichen | Nach jedem Update der Regelwerke muss `test_regelwerk.py` im Build bestehen |

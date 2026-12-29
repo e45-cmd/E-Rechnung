@@ -4,6 +4,7 @@
 |---|---|---|
 | certifi | 2026.11.20 | MPL-2.0 |
 | charset-normalizer | 3.5.3 | MIT |
+| elementpath | 5.1.4 | MIT |
 | factur-x | 7.10 | Copyright (c) 2016-2023, Alexis de Lattre <alexis.delattre@akretion.com> |
 | fonttools | 4.69.1 | MIT |
 | fpdf2 | 2.9.0 | LGPL-3.0-only |
@@ -16,7 +17,6 @@
 | pypdfium2 (mit PDFium) | 5.16.0 | BSD-3-Clause / Apache-2.0; Bestandteile siehe pypdfium2-*.txt |
 | python-stdnum | 2.2 | LGPL |
 | requests | 2.34.2 | Apache-2.0 |
-| saxonche | 13.1.1 | MPL-2.0 (SaxonC-HE) |
 | setuptools | 84.2.1 | MIT |
 | urllib3 | 2.8.1 | MIT |
 | XRechnung-Schematron (KoSIT) | 2.6.0 | Apache-2.0 |
@@ -28,6 +28,5 @@
 ## Quellcode
 * fpdf2 (LGPL-3.0), python-stdnum (LGPL) und certifi (MPL-2.0): unveränderte Quellpakete
   im Ordner `quellen/` des Repositorys.
-* SaxonC-HE (MPL-2.0), unverändert: https://github.com/Saxonica/Saxon-HE
 * Die LGPL-Bibliotheken lassen sich austauschen: Version in `requirements.txt` ändern
   bzw. eigene Fassung installieren.

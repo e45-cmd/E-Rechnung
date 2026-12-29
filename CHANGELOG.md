@@ -2,6 +2,12 @@
 
 Versionsnummern folgen dem Schema `Haupt.Neben.Fehler`.
 
+## 1.0.3 – 29.12.2026
+
+- Das Programm startet auch dort wieder, wo Smart App Control die bisherige Prüfbibliothek blockiert:
+  Die Prüfregeln wertet jetzt reines Python aus. Wer deshalb nicht starten kann, lädt die neue
+  `E-Rechnung.zip` einmal von Hand
+
 ## 1.0.2 – 28.12.2026
 
 - **Wechsel von einer früheren Version einmal von Hand:** `E-Rechnung.zip` laden, vor dem

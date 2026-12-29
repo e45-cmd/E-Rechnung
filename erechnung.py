@@ -1,4 +1,5 @@
 """CII-XML, ZUGFeRD-PDF und Prüfung."""
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -6,11 +7,11 @@ from xml.etree import ElementTree as ET
 
 import facturx
 from lxml import etree
-from saxonche import PySaxonProcessor
 
 from kern import (BASIS, EINHEITEN, KU_HINWEIS, RC_HINWEIS, VORLAGE_STANDARD, Fehler, berechne,
                   datum, euro, pruefe, pruefe_storno, telefon)
 from pdf import baue_pdf, platzhalter
+from regelwerk import Regelwerk
 
 NS = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -178,19 +179,19 @@ def zahlungstext(rechnung):
     return f"Zahlbar ohne Abzug bis {rechnung['faellig']}."
 
 
+@functools.lru_cache(maxsize=None)
+def _regelwerk(datei):
+    return Regelwerk(datei)
+
+
 def schematron(xml, xsl):
     """Liefert die Meldungen (Schwere, Text) eines kompilierten Schematrons."""
-    with PySaxonProcessor(license=False) as proc:
-        ex = proc.new_xslt30_processor().compile_stylesheet(stylesheet_file=str(xsl))
-        knoten = proc.parse_xml(xml_text=xml.decode("utf-8"))
-        svrl = ex.transform_to_string(xdm_node=knoten)
-    meldungen = []
-    for el in ET.fromstring(svrl.encode("utf-8")).iter():
-        if el.tag.split("}")[-1] in ("failed-assert", "successful-report"):
-            schwere = el.get("flag") or el.get("role") or "fatal"
-            text = " ".join("".join(el.itertext()).split())
-            meldungen.append((schwere, f"{el.get('id', '')} {text}".strip()))
-    return meldungen
+    try:
+        meldungen = _regelwerk(str(xsl)).pruefe(xml)
+    except Exception as e:  # nicht auswertbar heißt nie „bestanden“
+        return [("fatal", "Die Prüfregeln ließen sich auf diese Datei nicht anwenden, meist wegen "
+                          f"fehlerhafter oder doppelter Angaben ({type(e).__name__}: {str(e)[:200]})")]
+    return [(schwere or "fatal", f"{kennung} {text}".strip()) for _, kennung, schwere, text in meldungen]
 
 
 def pruefe_xsd(xml, stufe):

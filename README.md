@@ -38,8 +38,9 @@ Du brauchst Windows 10 oder 11 (64 Bit) und Python.
 Für ein Symbol auf dem Desktop: Rechtsklick auf `start.bat` → *Senden an* → *Desktop (Verknüpfung
 erstellen)*.
 
-**Smart App Control** (manche Windows-11-Rechner) blockiert unsignierte Dateien. Eine der benötigten
-Bibliotheken ist unsigniert, das Programm läuft dort deshalb unter Umständen nicht.
+**Smart App Control** (manche Windows-11-Rechner) blockiert Dateien, die Windows nicht kennt. Einige
+der benötigten Pakete sind nicht signiert; meldet Windows beim Start eine Blockade, läuft das Programm
+auf diesem Rechner unter Umständen nicht.
 
 ## Erste Schritte
 
